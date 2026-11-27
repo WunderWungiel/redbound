@@ -14,7 +14,7 @@ if [ ! -d "$KA3D_DIR/.git" ]; then
   git clone https://github.com/pent0/ka3d.git "$KA3D_DIR"
 fi
 cd "$KA3D_DIR"
-git checkout -q "$KA3D_COMMIT"
+git checkout -q -f "$KA3D_COMMIT"
 git reset -q --hard
 git clean -qfd include/config/linux || true
 for p in "$ROOT"/third_party/ka3d-patches/*.patch; do

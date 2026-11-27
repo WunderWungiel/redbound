@@ -6,14 +6,16 @@
 namespace redbound {
 
 struct ImageLevel {
-	int width = 0, height = 0;
+	ImageLevel() : width(0), height(0) {}
+	int width, height;
 	std::vector<uint8_t> rgba;
 };
 
 struct Image {
+	Image() : hasAlpha(false), verticalFlipFlag(false) {}
 	std::vector<ImageLevel> levels;
-	bool hasAlpha = false;
-	bool verticalFlipFlag = false;
+	bool hasAlpha;
+	bool verticalFlipFlag;
 	std::string error;
 };
 

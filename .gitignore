@@ -26,3 +26,17 @@ third_party/windows/
 MOK.*
 *.priv
 *.der
+# qmake / sbsv2 / createpackage output (in-source Symbian build of redbound.pro)
+/Makefile*
+/bld.inf
+/*.mmp
+/*.pkg
+/*.rss
+/*.loc
+/*.mk
+/.make.cache
+moc_*.cpp
+*.moc
+qrc_*.cpp
+*.sis
+*.sisx

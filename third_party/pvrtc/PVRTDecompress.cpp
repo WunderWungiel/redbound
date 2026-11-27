@@ -548,8 +548,8 @@ static uint32_t pvrtcDecompress(uint8_t* pCompressedData, Pixel32* pDecompressed
 			S.modulationData = static_cast<uint32_t>(pWordMembers[WordOffsets[3]]);
 
 			// assemble 4 words into struct to get decompressed pixels from
-			pvrtcGetDecompressedPixels(P, Q, R, S, pPixels.data(), bpp);
-			mapDecompressedData(pOutData, width, pPixels.data(), indices, bpp);
+			pvrtcGetDecompressedPixels(P, Q, R, S, &pPixels[0], bpp);
+			mapDecompressedData(pOutData, width, &pPixels[0], indices, bpp);
 
 		} // for each word
 	} // for each row of words
