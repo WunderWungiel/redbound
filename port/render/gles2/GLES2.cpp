@@ -107,7 +107,7 @@ GLES2_Texture::~GLES2_Texture() {
 }
 
 void GLES2_Context::releaseTarget(unsigned textureId) {
-	auto it = m_targets.find(textureId);
+	std::map<GLuint, Target>::iterator it = m_targets.find(textureId);
 	if (it == m_targets.end()) return;
 	if (it->second.fbo) glDeleteFramebuffers(1, &it->second.fbo);
 	if (it->second.depth) glDeleteRenderbuffers(1, &it->second.depth);
@@ -229,7 +229,8 @@ GLES2_Context::GLES2_Context(int width, int height, PresentFunc present, void* u
 	currentPass(0), currentShader(0), time(0.f), fogRange(1e6f, 2e6f, 1e-6f, 0.f), fogColor(0.5f, 0.6f, 0.7f, 1.f),
 	texturesLoaded(0), texturesFailed(0), effectsLoaded(0), effectsFallback(0),
 	m_width(width), m_height(height), m_platformId(5), m_viewport(0, 0, width, height), m_proj(1.f),
-	m_present(present), m_presentUser(user), m_white(0), m_gray(0), m_currentTarget(0)
+	m_present(present), m_presentUser(user), m_white(0), m_gray(0), m_currentTarget(0),
+	m_defaultFramebuffer(0), m_defaultFramebufferWidth(0), m_defaultFramebufferHeight(0)
 {
 	neutralLightmap = false;
 	mirrored = false;
@@ -241,7 +242,7 @@ GLES2_Context::GLES2_Context(int width, int height, PresentFunc present, void* u
 }
 
 GLES2_Context::~GLES2_Context() {
-	for (GLES2_Texture* t : m_textures) t->detachOwner();
+	for (std::set<GLES2_Texture*>::iterator t = m_textures.begin(); t != m_textures.end(); ++t) (*t)->detachOwner();
 	m_textures.clear();
 	if (m_white) glDeleteTextures(1, &m_white);
 	if (m_gray) glDeleteTextures(1, &m_gray);
@@ -645,11 +646,16 @@ static GLenum blendFactor(const std::string& s, GLenum def) {
 
 static std::string upper(std::string s) { std::transform(s.begin(), s.end(), s.begin(), ::toupper); return s; }
 
+static bool isSky(const std::string& n) {
+	std::string l = n;
+	std::transform(l.begin(), l.end(), l.begin(), ::tolower);
+	return l.find("skybox") != std::string::npos;
+}
+
 void GLES2_Shader::applyStates(const GLES2_PassProgram& p) {
 	glFrontFace(m_ctx->mirrored ? GL_CCW : GL_CW);
 	std::map<std::string, std::string> st;
 	for (std::map<std::string, std::string>::const_iterator i = p.states.begin(); i != p.states.end(); ++i) st[i->first] = upper(i->second);
-	static const auto isSky = [](const std::string& n) { std::string l = n; std::transform(l.begin(), l.end(), l.begin(), ::tolower); return l.find("skybox") != std::string::npos; };
 	const bool cull = (!st.count("enableculling") || st["enableculling"] != "FALSE") && !isSky(std::string(m_name.c_str()));
 	if (cull) {
 		glEnable(GL_CULL_FACE);

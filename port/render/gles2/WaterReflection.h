@@ -15,7 +15,7 @@ public:
 	size_t waterCount() const { return m_water.size(); }
 	bool surfaceAt(float x, float z, float& height) const;
 	int normalFrames() const { return (int)m_normals.size(); }
-	bool enabled = true;
+	bool enabled;
 
 private:
 	struct Water { P(hgr::Node) node; float height; float bounds[4]; };
@@ -25,7 +25,7 @@ private:
 	std::vector<P(gr::Texture)> m_normals;
 	P(gr::Texture) m_target;
 	P(hgr::Camera) m_mirror;
-	int m_w = 0, m_h = 0;
+	int m_w, m_h;
 };
 
 }

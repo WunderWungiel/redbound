@@ -5,6 +5,8 @@
 #define STBI_NO_PSD
 #define STBI_NO_PIC
 #define STBI_NO_PNM
+// Symbian (GCCE) has no thread-local storage (__thread links to __aeabi_read_tp).
+#define STBI_NO_THREAD_LOCALS
 #include "stb_image.h"
 #include <stdio.h>
 #include <string.h>

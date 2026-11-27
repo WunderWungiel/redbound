@@ -54,7 +54,7 @@ static bool surfaceHeight(hgr::Node* n, float& h, float* bounds) {
 	return true;
 }
 
-WaterReflection::WaterReflection(gr::GLES2_Context* ctx, hgr::Scene* scene) : m_ctx(ctx), m_scene(scene) {
+WaterReflection::WaterReflection(gr::GLES2_Context* ctx, hgr::Scene* scene) : enabled(true), m_ctx(ctx), m_scene(scene), m_w(0), m_h(0) {
 	for (hgr::Node* n = scene->firstChild(); n; n = n->next(scene)) {
 		if (!isWaterMesh(n)) continue;
 		Water w;
@@ -76,11 +76,13 @@ WaterReflection::WaterReflection(gr::GLES2_Context* ctx, hgr::Scene* scene) : m_
 
 bool WaterReflection::surfaceAt(float x, float z, float& height) const {
 	bool found = false;
-	for (const Water& w : m_water)
+	for (size_t i = 0; i < m_water.size(); ++i) {
+		const Water& w = m_water[i];
 		if (x >= w.bounds[0] && x <= w.bounds[1] && z >= w.bounds[2] && z <= w.bounds[3] && (!found || w.height > height)) {
 			height = w.height;
 			found = true;
 		}
+	}
 	return found;
 }
 

@@ -11,10 +11,15 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
+#include <memory>
 
 namespace redbound {
 
-SceneWorld::SceneWorld(hgr::Scene* scene) : m_scene(scene) {
+SceneWorld::SceneWorld(hgr::Scene* scene)
+	: m_scene(scene), m_fade(0.f), m_fadeColor(0), m_nextAnim(0), m_activateDepth(0), m_respawn(false),
+	  m_updateBall(false), m_resetBall(false), m_camViewA(0.f), m_camViewB(0.f), m_camViewSet(false),
+	  m_gameMode(0), m_levelComplete(false), m_listener(0) {
 	m_nodes["scene"] = scene;
 	for (hgr::Node* n = scene->firstChild(); n; n = n->next(scene))
 		m_nodes[n->name().c_str()] = n;
@@ -24,23 +29,33 @@ SceneWorld::SceneWorld(hgr::Scene* scene) : m_scene(scene) {
 		for (lang::HashtableIterator<lang::String, lang::String> it = ups->begin(); it != ups->end(); ++it) {
 			const std::string props = it.value().c_str();
 			if (props.find("a01") == std::string::npos && props.find("e01") == std::string::npos) continue;
-			std::unique_ptr<Trigger> t(new Trigger(it.key().c_str()));
+			std::auto_ptr<Trigger> t(new Trigger(it.key().c_str()));
 			std::vector<std::string> w = t->parse(props);
 			m_warnings.insert(m_warnings.end(), w.begin(), w.end());
-			m_triggers[it.key().c_str()] = std::move(t);
+			putTrigger(it.key().c_str(), t.release());
 		}
 	}
 }
 
+SceneWorld::~SceneWorld() {
+	for (std::map<std::string, Trigger*>::iterator it = m_triggers.begin(); it != m_triggers.end(); ++it) delete it->second;
+}
+
+void SceneWorld::putTrigger(const std::string& name, Trigger* t) {
+	Trigger*& slot = m_triggers[name];
+	delete slot;
+	slot = t;
+}
+
 std::vector<std::string> SceneWorld::addTrigger(const std::string& name, const std::string& properties) {
-	std::unique_ptr<Trigger> t(new Trigger(name));
+	std::auto_ptr<Trigger> t(new Trigger(name));
 	std::vector<std::string> w = t->parse(properties);
-	m_triggers[name] = std::move(t);
+	putTrigger(name, t.release());
 	return w;
 }
 
 int SceneWorld::triggerState(const std::string& name) const {
-	std::map<std::string, std::unique_ptr<Trigger>>::const_iterator it = m_triggers.find(name);
+	std::map<std::string, Trigger*>::const_iterator it = m_triggers.find(name);
 	return it == m_triggers.end() ? -1 : (int)it->second->state();
 }
 
@@ -56,7 +71,7 @@ float SceneWorld::getVariable(const std::string& name) const {
 }
 
 void SceneWorld::setTriggerEnabled(const std::string& trigger, bool enabled) {
-	std::map<std::string, std::unique_ptr<Trigger>>::iterator it = m_triggers.find(trigger);
+	std::map<std::string, Trigger*>::iterator it = m_triggers.find(trigger);
 	if (it == m_triggers.end()) return;
 	Trigger& t = *it->second;
 	const bool self = trigger == m_currentTrigger && (t.state() == Trigger::RUNNING || t.state() == Trigger::EXITING);
@@ -70,7 +85,7 @@ void SceneWorld::setTriggerEnabled(const std::string& trigger, bool enabled) {
 }
 
 void SceneWorld::activateTrigger(const std::string& trigger) {
-	std::map<std::string, std::unique_ptr<Trigger>>::iterator it = m_triggers.find(trigger);
+	std::map<std::string, Trigger*>::iterator it = m_triggers.find(trigger);
 	if (it == m_triggers.end()) return;
 	Trigger& t = *it->second;
 	if (t.state() == Trigger::RUNNING || t.state() == Trigger::EXITING) return;
@@ -87,7 +102,8 @@ void SceneWorld::activateTrigger(const std::string& trigger) {
 void SceneWorld::link(const std::string& parent, const std::vector<std::string>& nodes) {
 	hgr::Node* p = node(parent);
 	if (!p) { fprintf(stderr, "[world] link: parent '%s' does not exist\n", parent.c_str()); return; }
-	for (const std::string& n : nodes) {
+	for (size_t i = 0; i < nodes.size(); ++i) {
+		const std::string& n = nodes[i];
 		hgr::Node* c = node(n);
 		if (!c) { fprintf(stderr, "[world] link: '%s' does not exist\n", n.c_str()); continue; }
 		if (c->parent() != p) c->linkTo(p);
@@ -97,7 +113,8 @@ void SceneWorld::link(const std::string& parent, const std::vector<std::string>&
 void SceneWorld::unlink(const std::vector<std::string>& nodes) {
 	static const bool trace = getenv("REDBOUND_TRACE") != 0;
 	static const bool originalSections = getenv("REDBOUND_ORIGINAL_SECTIONS") != 0;
-	for (const std::string& n : nodes) {
+	for (size_t i = 0; i < nodes.size(); ++i) {
+		const std::string& n = nodes[i];
 		hgr::Node* c = node(n == "this" ? std::string() : n);
 		if (!c || !c->parent()) continue;
 		if (trace && m_unhandled.insert("unlink " + n).second) {
@@ -126,12 +143,15 @@ int SceneWorld::playAnimation(const std::string& nodeName, const std::string& an
 	sets.insert(sets.end(), m_animationSets.begin(), m_animationSets.end());
 	P(hgr::TransformAnimation)* a = 0;
 	bool fromModel = false;
-	for (const std::string& name : { anim, nodeName })
+	const std::string names[2] = { anim, nodeName };
+	for (int k = 0; k < 2; ++k) {
+		const std::string& name = names[k];
 		for (size_t s = 0; s < sets.size(); ++s)
 			if (!a && sets[s] && sets[s]->containsKey(name.c_str()) && sets[s]->get(name.c_str())) {
 				a = &sets[s]->get(name.c_str());
 				fromModel = s > 0;
 			}
+	}
 	if (!a) {
 		if (m_unhandled.insert("no animation " + anim + "/" + nodeName).second)
 			printf("[world] animation '%s' for node '%s' not found\n", anim.c_str(), nodeName.c_str());
@@ -219,7 +239,7 @@ static void setUvOffset(hgr::Node* root, float u, float v) {
 
 float SceneWorld::resolve(const std::string& a) const {
 	char* end = 0;
-	const float v = strtof(a.c_str(), &end);
+	const float v = (float)strtod(a.c_str(), &end);
 	if (end && end != a.c_str() && *end == 0) return v;
 	return getVariable(a);
 }
@@ -234,18 +254,18 @@ bool SceneWorld::genericAction(const std::string& name, const std::vector<std::s
 		return true;
 	}
 	if (name == "particlefx") {
-		if (args.size() >= 2 && spawnParticles) {
+		if (args.size() >= 2 && m_listener) {
 			hgr::Node* at = node(args[1]);
-			if (at) spawnParticles(args[0], at);
+			if (at) m_listener->spawnParticles(args[0], at);
 		}
 		return true;
 	}
 	if (name == "playsound") {
-		if (!args.empty() && playSound) playSound(args[0], args.size() > 1 && atoi(args[1].c_str()) != 0);
+		if (!args.empty() && m_listener) m_listener->playSound(args[0], args.size() > 1 && atoi(args[1].c_str()) != 0);
 		return true;
 	}
 	if (name == "stopsound") {
-		if (!args.empty() && stopSound) stopSound(args[0]);
+		if (!args.empty() && m_listener) m_listener->stopSound(args[0]);
 		return true;
 	}
 	if (name == "addscore") {
@@ -305,7 +325,7 @@ bool SceneWorld::genericAction(const std::string& name, const std::vector<std::s
 		m_camViewSet = true;
 		return true;
 	}
-	if (name == "pressure") { if (onPressure) onPressure(args.empty() ? 1.f : resolve(args[0])); return true; }
+	if (name == "pressure") { if (m_listener) m_listener->pressure(args.empty() ? 1.f : resolve(args[0])); return true; }
 	if (name == "setballdirection" || name == "setcamprops") return true;
 	if (name == "updateballvalues") { m_updateBall = true; return true; }
 	if (name == "resetballvalues") { m_resetBall = true; return true; }
@@ -315,7 +335,7 @@ bool SceneWorld::genericAction(const std::string& name, const std::vector<std::s
 	}
 	if (m_unhandled.insert(name).second) {
 		std::string a;
-		for (const std::string& x : args) a += " " + x;
+		for (size_t i = 0; i < args.size(); ++i) a += " " + args[i];
 		printf("[world] action '%s' not implemented yet (e.g.:%s)\n", name.c_str(), a.c_str());
 	}
 	return true;
@@ -323,14 +343,17 @@ bool SceneWorld::genericAction(const std::string& name, const std::vector<std::s
 
 std::vector<std::string> SceneWorld::runningTriggers() const {
 	std::vector<std::string> r;
-	for (const auto& t : m_triggers)
-		if (t.second->state() == Trigger::RUNNING || t.second->state() == Trigger::EXITING) r.push_back(t.first);
+	for (std::map<std::string, Trigger*>::const_iterator t = m_triggers.begin(); t != m_triggers.end(); ++t)
+		if (t->second->state() == Trigger::RUNNING || t->second->state() == Trigger::EXITING) r.push_back(t->first);
 	return r;
 }
 
 void SceneWorld::update(float dt) {
 	setVariable("_dt", dt);
-	for (auto& t : m_triggers) { m_currentTrigger = t.first; t.second->update(*this, dt); }
+	for (std::map<std::string, Trigger*>::iterator t = m_triggers.begin(); t != m_triggers.end(); ++t) {
+		m_currentTrigger = t->first;
+		t->second->update(*this, dt);
+	}
 	m_currentTrigger.clear();
 
 	math::float3x4 tm;
@@ -352,7 +375,7 @@ void SceneWorld::update(float dt) {
 			}
 			p.node->setTransform(tm);
 		}
-		if (p.done && p.time > p.end + 10.f) it = m_playing.erase(it);
+		if (p.done && p.time > p.end + 10.f) m_playing.erase(it++);
 		else { if (p.done) p.time += dt; ++it; }
 	}
 
@@ -391,7 +414,7 @@ void SceneWorld::update(float dt) {
 				break;
 			}
 		}
-		if (m.done && (m.elapsed += dt) > m.duration + 10.f) it = m_moving.erase(it);
+		if (m.done && (m.elapsed += dt) > m.duration + 10.f) m_moving.erase(it++);
 		else ++it;
 	}
 }

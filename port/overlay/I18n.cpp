@@ -1,7 +1,12 @@
 #include "I18n.h"
-#include "Paths.h"
-#include <SDL.h>
+#include "../launcher/Paths.h" // not "Paths.h": the Symbian SDK has stdapis/paths.h
+#include <cstdio>
 #include <cstdlib>
+#ifdef QT_CORE_LIB
+#include <QtCore/QCoreApplication>
+#include <QtCore/QLocale>
+#include <QtCore/QString>
+#endif
 
 namespace redbound {
 
@@ -11,29 +16,26 @@ Strings& Strings::get() {
 }
 
 static std::string readAll(const std::string& path) {
-	SDL_RWops* rw = SDL_RWFromFile(path.c_str(), "rb");
-	if (!rw) return "";
+	FILE* f = fopen(path.c_str(), "rb");
+	if (!f) return "";
 	std::string text;
 	char buffer[4096];
 	size_t n;
-	while ((n = SDL_RWread(rw, buffer, 1, sizeof(buffer))) > 0) text.append(buffer, n);
-	SDL_RWclose(rw);
+	while ((n = fread(buffer, 1, sizeof(buffer), f)) > 0) text.append(buffer, n);
+	fclose(f);
 	return text;
 }
 
 static std::vector<std::string> searchDirs() {
 	std::vector<std::string> dirs;
 	dirs.push_back(userConfigDir() + "/lang/");
-#ifdef __ANDROID__
-	dirs.push_back("lang/");
-#else
-	if (char* base = SDL_GetBasePath()) {
-		dirs.push_back(std::string(base) + "assets/lang/");
-		SDL_free(base);
-	}
+#ifdef QT_CORE_LIB
+	// The application's own directory (on Symbian its private directory).
+	if (QCoreApplication::instance())
+		dirs.push_back(std::string(QCoreApplication::applicationDirPath().toUtf8().constData()) + "/assets/lang/");
+#endif
 #ifdef REDBOUND_LANG_DIR
 	dirs.push_back(std::string(REDBOUND_LANG_DIR) + "/");
-#endif
 #endif
 	return dirs;
 }
@@ -60,7 +62,7 @@ static std::string unescape(const std::string& s) {
 bool Strings::readFile(const std::string& code, std::map<std::string, std::string>& out) {
 	bool found = false;
 	const std::vector<std::string> dirs = searchDirs();
-	for (auto it = dirs.rbegin(); it != dirs.rend(); ++it) {
+	for (std::vector<std::string>::const_reverse_iterator it = dirs.rbegin(); it != dirs.rend(); ++it) {
 		const std::string text = readAll(*it + code + ".lang");
 		if (text.empty()) continue;
 		found = true;
@@ -81,15 +83,16 @@ bool Strings::readFile(const std::string& code, std::map<std::string, std::strin
 
 std::vector<std::string> Strings::codes() {
 	std::vector<std::string> list;
-	for (const std::string& dir : searchDirs()) {
-		const std::string text = readAll(dir + "languages");
+	const std::vector<std::string> dirs = searchDirs();
+	for (size_t d = 0; d < dirs.size(); ++d) {
+		const std::string text = readAll(dirs[d] + "languages");
 		size_t a = 0;
 		while (a < text.size()) {
 			const size_t e = text.find('\n', a);
 			const std::string code = trim(text.substr(a, e == std::string::npos ? std::string::npos : e - a));
 			a = e == std::string::npos ? text.size() : e + 1;
 			bool known = false;
-			for (const std::string& c : list) known = known || c == code;
+			for (size_t i = 0; i < list.size(); ++i) known = known || list[i] == code;
 			if (!code.empty() && code[0] != '#' && !known) list.push_back(code);
 		}
 	}
@@ -99,10 +102,12 @@ std::vector<std::string> Strings::codes() {
 
 std::string Strings::systemLanguage() {
 	std::string code = "en";
-	if (SDL_Locale* locales = SDL_GetPreferredLocales()) {
-		if (locales[0].language) code = locales[0].language;
-		SDL_free(locales);
-	}
+#ifdef QT_CORE_LIB
+	// "pl_PL" -> "pl"
+	const QString name = QLocale::system().name();
+	const QString language = name.left(name.indexOf('_'));
+	if (!language.isEmpty() && language != "C") code = language.toLatin1().constData();
+#endif
 	return code;
 }
 
@@ -116,18 +121,20 @@ void Strings::load(const std::string& language) {
 }
 
 const char* Strings::tr(const char* key) const {
-	auto it = m_strings.find(key);
+	std::map<std::string, std::string>::const_iterator it = m_strings.find(key);
 	if (it != m_strings.end()) return it->second.c_str();
 	it = m_fallback.find(key);
 	return it != m_fallback.end() ? it->second.c_str() : key;
 }
 
-std::vector<std::pair<std::string, std::string>> Strings::available() const {
-	std::vector<std::pair<std::string, std::string>> list;
-	for (const std::string& code : codes()) {
+std::vector<std::pair<std::string, std::string> > Strings::available() const {
+	std::vector<std::pair<std::string, std::string> > list;
+	const std::vector<std::string> all = codes();
+	for (size_t i = 0; i < all.size(); ++i) {
+		const std::string& code = all[i];
 		std::map<std::string, std::string> strings;
 		if (!readFile(code, strings)) continue;
-		const auto name = strings.find("language.name");
+		const std::map<std::string, std::string>::const_iterator name = strings.find("language.name");
 		list.push_back(std::make_pair(code, name != strings.end() ? name->second : code));
 	}
 	return list;

@@ -36,11 +36,11 @@ public:
 	void getData(void** bits, int* pitch) const { *bits = 0; *pitch = 0; }
 
 	GLuint id() const { return m_id; }
-	void detachOwner() { m_owner = nullptr; }
+	void detachOwner() { m_owner = 0; }
 	bool loaded() const { return m_loaded; }
 
 private:
-	GLES2_Context* m_owner = nullptr;
+	GLES2_Context* m_owner;
 	GLuint m_id;
 	int m_width, m_height;
 	bool m_loaded;
@@ -237,8 +237,8 @@ private:
 	struct Target { GLuint fbo, depth; int w, h; const Texture* texture; };
 	std::map<GLuint, Target> m_targets;
 	Texture* m_currentTarget;
-	unsigned m_defaultFramebuffer = 0;
-	int m_defaultFramebufferWidth = 0, m_defaultFramebufferHeight = 0;
+	unsigned m_defaultFramebuffer;
+	int m_defaultFramebufferWidth, m_defaultFramebufferHeight;
 public:
 	void setDefaultFramebuffer(unsigned fbo, int width = 0, int height = 0) { m_defaultFramebuffer = fbo; m_defaultFramebufferWidth = width; m_defaultFramebufferHeight = height; }
 	int renderWidth() const;

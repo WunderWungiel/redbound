@@ -136,7 +136,8 @@ struct Pre {
 
 struct Lexer {
 	std::string s;
-	size_t i = 0;
+	size_t i;
+	Lexer() : i(0) {}
 	void ws() {
 		for (;;) {
 			while (i < s.size() && isspace((unsigned char)s[i])) ++i;

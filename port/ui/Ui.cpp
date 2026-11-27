@@ -30,9 +30,13 @@ static std::string stem(const std::string& p) {
 	return b.substr(0, b.find('.'));
 }
 
+Ui::Ui()
+	: m_prog(0), m_blurProg(0), m_capTex(0), m_capW(0), m_capH(0), m_haveCap(false), m_uPos(-1), m_uTex(-1), m_uAlpha(-1),
+	  m_sw(0), m_sh(0), m_vw(800), m_scale(1.f) {}
+
 Ui::~Ui() {
-	for (auto& s : m_sheets) if (s.second.tex) glDeleteTextures(1, &s.second.tex);
-	for (auto& f : m_fonts) if (f.second.tex) glDeleteTextures(1, &f.second.tex);
+	for (SheetMap::iterator s = m_sheets.begin(); s != m_sheets.end(); ++s) if (s->second.tex) glDeleteTextures(1, &s->second.tex);
+	for (FontMap::iterator f = m_fonts.begin(); f != m_fonts.end(); ++f) if (f->second.tex) glDeleteTextures(1, &f->second.tex);
 	if (m_prog) glDeleteProgram(m_prog);
 	if (m_blurProg) glDeleteProgram(m_blurProg);
 	if (m_capTex) glDeleteTextures(1, &m_capTex);
@@ -86,15 +90,15 @@ bool Ui::loadFont(const std::string& datPath) {
 	const int n = u16(b, o + 4);
 	o += 6;
 	for (int i = 0; i < n && o + 12 <= b.size(); ++i) {
-		UiGlyph g = { s16(b, o + 2), s16(b, o + 4), s16(b, o + 6), s16(b, o + 8), s16(b, o + 10) };
+		UiGlyph g = { s16(b, o + 2), s16(b, o + 4), s16(b, o + 6), s16(b, o + 8), s16(b, o + 10), 0, 0 };
 		f.glyphs[u16(b, o)] = g;
 		o += 12;
 	}
 	std::vector<unsigned char> px;
 	f.tex = loadTexture(dirOf(datPath) + png, f.tw, f.th, &px);
 	if (!f.tex) return false;
-	for (auto& it : f.glyphs) {
-		UiGlyph& g = it.second;
+	for (std::map<int, UiGlyph>::iterator it = f.glyphs.begin(); it != f.glyphs.end(); ++it) {
+		UiGlyph& g = it->second;
 		g.left = g.w;
 		g.right = -1;
 		for (int x = 0; x < g.w; ++x)
@@ -167,34 +171,36 @@ void Ui::quad(unsigned tex, int tw, int th, int sx, int sy, int sw, int sh, floa
 }
 
 void Ui::drawSprite(const std::string& sheet, const std::string& name, float x, float y, float alpha, float scale) {
-	auto sh = m_sheets.find(sheet);
+	SheetMap::const_iterator sh = m_sheets.find(sheet);
 	if (sh == m_sheets.end()) return;
-	auto it = sh->second.sprites.find(name);
+	std::map<std::string, UiSprite>::const_iterator it = sh->second.sprites.find(name);
 	if (it == sh->second.sprites.end()) return;
 	const UiSprite& s = it->second;
 	quad(sh->second.tex, sh->second.tw, sh->second.th, s.x, s.y, s.w, s.h, x - s.ax * scale, y - s.ay * scale, s.w * scale, s.h * scale, alpha);
 }
 
 int Ui::stringWidth(const std::string& font, const std::string& text) const {
-	auto f = m_fonts.find(font);
+	FontMap::const_iterator f = m_fonts.find(font);
 	if (f == m_fonts.end()) return 0;
 	int w = 0;
-	for (unsigned char c : text) {
-		auto g = f->second.glyphs.find(c);
+	for (size_t ci = 0; ci < text.size(); ++ci) {
+		const unsigned char c = (unsigned char)text[ci];
+		std::map<int, UiGlyph>::const_iterator g = f->second.glyphs.find(c);
 		if (g != f->second.glyphs.end()) w += glyphAdvance(g->second);
 	}
 	return w;
 }
 
 void Ui::drawString(const std::string& font, const std::string& text, float x, float y, int halign, int valign, float alpha) {
-	auto f = m_fonts.find(font);
+	FontMap::const_iterator f = m_fonts.find(font);
 	if (f == m_fonts.end()) return;
 	const float w = (float)stringWidth(font, text);
 	const float h = (float)f->second.lineHeight;
 	float cx = halign == 1 ? x - w * 0.5f : halign == 2 ? x - w : x;
 	const float cy = valign == 1 ? y - h * 0.5f : valign == 2 ? y - h : y;
-	for (unsigned char c : text) {
-		auto g = f->second.glyphs.find(c);
+	for (size_t ci = 0; ci < text.size(); ++ci) {
+		const unsigned char c = (unsigned char)text[ci];
+		std::map<int, UiGlyph>::const_iterator g = f->second.glyphs.find(c);
 		if (g == f->second.glyphs.end()) continue;
 		const UiGlyph& gl = g->second;
 		if (gl.w > 0 && gl.h > 0 && gl.right >= gl.left)
@@ -204,16 +210,16 @@ void Ui::drawString(const std::string& font, const std::string& text, float x, f
 }
 
 int Ui::spriteWidth(const std::string& sheet, const std::string& name) const {
-	auto sh = m_sheets.find(sheet);
+	SheetMap::const_iterator sh = m_sheets.find(sheet);
 	if (sh == m_sheets.end()) return 0;
-	auto it = sh->second.sprites.find(name);
+	std::map<std::string, UiSprite>::const_iterator it = sh->second.sprites.find(name);
 	return it == sh->second.sprites.end() ? 0 : it->second.w;
 }
 
 int Ui::spriteHeight(const std::string& sheet, const std::string& name) const {
-	auto sh = m_sheets.find(sheet);
+	SheetMap::const_iterator sh = m_sheets.find(sheet);
 	if (sh == m_sheets.end()) return 0;
-	auto it = sh->second.sprites.find(name);
+	std::map<std::string, UiSprite>::const_iterator it = sh->second.sprites.find(name);
 	return it == sh->second.sprites.end() ? 0 : it->second.h;
 }
 
@@ -283,9 +289,9 @@ void Ui::drawCaptured(float blur, float saturation, float brightness) {
 }
 
 bool Ui::hitSprite(const std::string& sheet, const std::string& name, float x, float y, float scale, float px, float py) const {
-	auto sh = m_sheets.find(sheet);
+	SheetMap::const_iterator sh = m_sheets.find(sheet);
 	if (sh == m_sheets.end()) return false;
-	auto it = sh->second.sprites.find(name);
+	std::map<std::string, UiSprite>::const_iterator it = sh->second.sprites.find(name);
 	if (it == sh->second.sprites.end()) return false;
 	const UiSprite& s = it->second;
 	const float x0 = x - s.ax * scale, y0 = y - s.ay * scale;
@@ -293,7 +299,7 @@ bool Ui::hitSprite(const std::string& sheet, const std::string& name, float x, f
 }
 
 bool Ui::hasSprite(const std::string& sheet, const std::string& name) const {
-	auto sh = m_sheets.find(sheet);
+	SheetMap::const_iterator sh = m_sheets.find(sheet);
 	return sh != m_sheets.end() && sh->second.sprites.count(name);
 }
 

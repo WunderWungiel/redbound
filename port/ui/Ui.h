@@ -6,10 +6,11 @@
 namespace redbound {
 
 struct UiSprite { int x, y, w, h, ax, ay; };
-struct UiGlyph { int x, y, w, h, advance; int left = 0, right = 0; };
+struct UiGlyph { int x, y, w, h, advance; int left, right; };
 
 class Ui {
 public:
+	Ui();
 	~Ui();
 	bool loadSheet(const std::string& datPath);
 	bool loadFont(const std::string& datPath);
@@ -33,17 +34,25 @@ public:
 	bool hitSprite(const std::string& sheet, const std::string& name, float x, float y, float scale, float px, float py) const;
 
 private:
-	struct Sheet { unsigned tex = 0; int tw = 0, th = 0; std::map<std::string, UiSprite> sprites; };
-	struct Font { unsigned tex = 0; int tw = 0, th = 0; int lineHeight = 0; std::map<int, UiGlyph> glyphs; };
-	std::map<std::string, Sheet> m_sheets;
-	std::map<std::string, Font> m_fonts;
-	unsigned m_prog = 0;
-	unsigned m_blurProg = 0, m_capTex = 0;
-	int m_capW = 0, m_capH = 0;
-	bool m_haveCap = false;
-	int m_uPos = -1, m_uTex = -1, m_uAlpha = -1;
-	int m_sw = 0, m_sh = 0, m_vw = 800;
-	float m_scale = 1.f;
+	struct Sheet {
+		unsigned tex; int tw, th; std::map<std::string, UiSprite> sprites;
+		Sheet() : tex(0), tw(0), th(0) {}
+	};
+	struct Font {
+		unsigned tex; int tw, th; int lineHeight; std::map<int, UiGlyph> glyphs;
+		Font() : tex(0), tw(0), th(0), lineHeight(0) {}
+	};
+	typedef std::map<std::string, Sheet> SheetMap;
+	typedef std::map<std::string, Font> FontMap;
+	SheetMap m_sheets;
+	FontMap m_fonts;
+	unsigned m_prog;
+	unsigned m_blurProg, m_capTex;
+	int m_capW, m_capH;
+	bool m_haveCap;
+	int m_uPos, m_uTex, m_uAlpha;
+	int m_sw, m_sh, m_vw;
+	float m_scale;
 	void initGl();
 	unsigned loadTexture(const std::string& png, int& w, int& h, std::vector<unsigned char>* rgbaOut = 0);
 	void quad(unsigned tex, int tw, int th, int sx, int sy, int sw, int sh, float x, float y, float w, float h, float alpha);

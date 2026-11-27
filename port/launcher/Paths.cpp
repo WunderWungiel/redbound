@@ -18,7 +18,8 @@ bool makeDirectory(const std::string& path) {
 
 void makeDirectories(const std::string& path) {
 	std::string current;
-	for (char c : path) {
+	for (size_t i = 0; i < path.size(); ++i) {
+		const char c = path[i];
 		current += c;
 		if ((c == '/' || c == '\\') && current.size() > 1) makeDirectory(current);
 	}
@@ -63,7 +64,7 @@ std::string picturesDir() {
 			char line[1024] = "";
 			if (fgets(line, sizeof(line), p)) dir = line;
 			pclose(p);
-			while (!dir.empty() && (dir.back() == '\n' || dir.back() == '\r')) dir.pop_back();
+			while (!dir.empty() && (dir[dir.size() - 1] == '\n' || dir[dir.size() - 1] == '\r')) dir.erase(dir.size() - 1);
 		}
 	}
 #endif
@@ -75,7 +76,8 @@ std::string picturesDir() {
 
 void setEnvironment(const char* name, const char* value) {
 #ifdef _WIN32
-	_putenv_s(name, value ? value : "");
+	// "NAME=" removes the variable. MinGW g++ 4.4 has no _putenv_s.
+	_putenv((std::string(name) + "=" + (value ? value : "")).c_str());
 #else
 	if (value) setenv(name, value, 1);
 	else unsetenv(name);

@@ -29,7 +29,15 @@ static std::string prop(const std::string& props, const std::string& key) {
 
 static Vec3 toVec(const math::float3& v) { return Vec3(v.x, v.y, v.z); }
 
-BallController::BallController(hgr::Scene* scene, SceneWorld* world) : m_scene(scene), m_sw(world) {
+BallController::BallController(hgr::Scene* scene, SceneWorld* world)
+	: m_scene(scene), m_sw(world), m_camInit(false), m_heading(0, 0, 1), m_yaw(0.f), m_impactCooldown(0.f), m_roll(0.f),
+	  m_ownShadow(false), m_shadowRest(1.f), m_eyesRest(1.f), m_faceLocal(0, 0, 1), m_haveCam(false),
+	  m_rail(-1), m_railS(0.f), m_railDistance(0.f), m_railMaxSpeed(3000.f), m_railDt(0.f), m_railAirTime(0.f),
+	  m_trailTick(0), m_railDead(false), m_cinematic(false), m_eyeDt(0.f), m_camUp(0, 1, 0),
+	  m_modernReq(false), m_modern(false), m_followPath(false), m_autoFollow(false),
+	  m_guide(-1), m_guideS(0.f), m_useGuide(false), m_waterQuery(0), m_autoFollowBlend(0.f), m_eyeDistLocal(0.f),
+	  m_mx(0.f), m_my(0.f), m_dCamYaw(0.f), m_dCamPitch(0.f), m_camYaw(0.f), m_camPitch(0.59f),
+	  m_shadowName("shadow_bounce"), m_hasForm(false), m_listener(0) {
 	buildCollision();
 }
 
@@ -66,7 +74,7 @@ void BallController::buildCollision() {
 		meta.executeTrigger = prop(props, "executetrigger");
 		meta.solid = (meta.group & 0x400) == 0;
 		std::string lower = name;
-		for (char& ch : lower) ch = (char)tolower((unsigned char)ch);
+		for (size_t ci = 0; ci < lower.size(); ++ci) lower[ci] = (char)tolower((unsigned char)lower[ci]);
 		meta.cameraPassThrough = lower.compare(0, 4, "wall") == 0 || lower.compare(0, 6, "ground") == 0 || !meta.executeTrigger.empty();
 		const int id = m_world.addMesh(meta);
 		hgr::Mesh* mesh = static_cast<hgr::Mesh*>(n);
@@ -314,7 +322,8 @@ void BallController::addObjectShadow(hgr::Node* shadow, hgr::Node* owner, bool o
 }
 
 void BallController::updateObjectShadows() {
-	for (ObjShadow& o : m_objShadows) {
+	for (size_t oi = 0; oi < m_objShadows.size(); ++oi) {
+		ObjShadow& o = m_objShadows[oi];
 		bool linked = false;
 		for (hgr::Node* p = o.owner; p; p = p->parent()) if (p == (hgr::Node*)m_scene) { linked = true; break; }
 		const math::float3x4 ow = o.owner->worldTransform();
@@ -415,7 +424,8 @@ bool BallController::insideVolume(const Volume& v, const Vec3& p) const {
 }
 
 void BallController::checkVolumes() {
-	for (Volume& v : m_volumes) {
+	for (size_t vi = 0; vi < m_volumes.size(); ++vi) {
+		Volume& v = m_volumes[vi];
 		const bool in = insideVolume(v, m_ball.position);
 		if (in && !v.inside && m_sw->triggerState(v.trigger) == Trigger::ENABLED) {
 			if (getenv("REDBOUND_TRACE")) printf("[trace] ball enters %s\n", v.trigger.c_str());
@@ -423,13 +433,25 @@ void BallController::checkVolumes() {
 		}
 		v.inside = in;
 	}
-	for (int owner : m_ball.touched) {
+	for (size_t ti = 0; ti < m_ball.touched.size(); ++ti) {
+		const int owner = m_ball.touched[ti];
 		const std::string& t = m_world.mesh(owner).executeTrigger;
 		if (!t.empty() && m_sw->triggerState(t) == Trigger::ENABLED) {
 			if (getenv("REDBOUND_TRACE")) printf("[trace] ball touches %s -> %s\n", m_world.mesh(owner).name.c_str(), t.c_str());
 			m_sw->activateTrigger(t);
 		}
 	}
+}
+
+static std::vector<std::pair<Vec3, Vec3> > segments(hgr::Node* node) {
+	std::vector<std::pair<Vec3, Vec3> > segs;
+	hgr::Lines* l = static_cast<hgr::Lines*>(node);
+	const math::float3x4 tm = node->worldTransform();
+	for (int i = 0; i < l->lines(); ++i) {
+		const math::float3 a = tm.transform(l->getLineStart(i)), b = tm.transform(l->getLineEnd(i));
+		segs.push_back(std::make_pair(Vec3(a.x, a.y, a.z), Vec3(b.x, b.y, b.z)));
+	}
+	return segs;
 }
 
 void BallController::loadRails() {
@@ -453,16 +475,6 @@ void BallController::loadRails() {
 			else if (child == "cameralookat") camLook = c;
 		}
 		if (!track) continue;
-		auto segments = [](hgr::Node* node) {
-			std::vector<std::pair<Vec3, Vec3>> segs;
-			hgr::Lines* l = static_cast<hgr::Lines*>(node);
-			const math::float3x4 tm = node->worldTransform();
-			for (int i = 0; i < l->lines(); ++i) {
-				const math::float3 a = tm.transform(l->getLineStart(i)), b = tm.transform(l->getLineEnd(i));
-				segs.push_back(std::make_pair(Vec3(a.x, a.y, a.z), Vec3(b.x, b.y, b.z)));
-			}
-			return segs;
-		};
 		if (camPos && camLook) {
 			Guide g;
 			g.name = name;
@@ -491,7 +503,11 @@ void BallController::loadRails() {
 		if (prop(props, "tracknormalgravity") != "1") continue;
 		if (r.track.valid()) m_rails.push_back(r);
 	}
-	if (!m_rails.empty()) printf("rails: %d (total length %.0f)\n", (int)m_rails.size(), [&] { float t = 0; for (auto& r : m_rails) t += r.track.length(); return t; }());
+	if (!m_rails.empty()) {
+		float total = 0;
+		for (size_t i = 0; i < m_rails.size(); ++i) total += m_rails[i].track.length();
+		printf("rails: %d (total length %.0f)\n", (int)m_rails.size(), total);
+	}
 }
 
 int BallController::findRail(const std::string& name) const {
@@ -501,7 +517,8 @@ int BallController::findRail(const std::string& name) const {
 
 void BallController::processRequests() {
 	std::vector<SceneWorld::BallRequest> reqs = m_sw->takeBallRequests();
-	for (const SceneWorld::BallRequest& r : reqs) {
+	for (size_t ri = 0; ri < reqs.size(); ++ri) {
+		const SceneWorld::BallRequest& r = reqs[ri];
 		switch (r.kind) {
 		case SceneWorld::BallRequest::ATTACH_RAIL: {
 			const int i = findRail(r.name);
@@ -704,12 +721,12 @@ void BallController::update(float dt, float forward, float turn, bool jump) {
 		const float vf = m_ball.velocity.dot(f);
 		if (vf > 400.f) m_ball.velocity = m_ball.velocity - f * (vf - std::max(300.f, vf * 0.15f));
 	}
-	if (playSound) {
-		if (m_ball.jumped) playSound("bounce_jump.wav", 1.f);
+	if (m_listener) {
+		if (m_ball.jumped) m_listener->playSound("bounce_jump.wav", 1.f);
 		m_impactCooldown -= dt;
 		const float minImpact = m_rail >= 0 ? 1200.f : 350.f, gap = m_rail >= 0 ? 0.6f : 0.15f;
 		if (m_ball.impactSpeed > minImpact && m_impactCooldown <= 0.f && !m_ball.jumped) {
-			playSound("bounce_collision.wav", std::min(1.f, m_ball.impactSpeed / (m_rail >= 0 ? 4000.f : 1400.f)));
+			m_listener->playSound("bounce_collision.wav", std::min(1.f, m_ball.impactSpeed / (m_rail >= 0 ? 4000.f : 1400.f)));
 			m_impactCooldown = gap;
 		}
 	}
@@ -814,6 +831,12 @@ void BallController::updateEyes() {
 	m_eyes->setTransform(eyesTm);
 }
 
+static bool groundBelow(const CollisionWorld& world, const Vec3& target, float r, const Vec3& p, float& y) {
+	Vec3 n;
+	const float probeY = std::max(p.y, target.y) + r * 3.f;
+	return world.rayDown(Vec3(p.x, probeY, p.z), probeY - p.y + r * 20.f, y, n);
+}
+
 void BallController::updateChaseCamera(hgr::Camera* cam, float dt) {
 	if (m_rail >= 0) {
 		float h = 158.f, d = 465.f;
@@ -903,18 +926,13 @@ void BallController::updateChaseCamera(hgr::Camera* cam, float dt) {
 				}
 			}
 		}
-		auto groundBelow = [&](const Vec3& p, float& y) {
-			Vec3 n;
-			const float probeY = std::max(p.y, target.y) + r * 3.f;
-			return m_world.rayDown(Vec3(p.x, probeY, p.z), probeY - p.y + r * 20.f, y, n);
-		};
 		float groundY = 0.f;
-		if (groundBelow(desired, groundY) && desired.y < groundY + r * 0.8f) {
+		if (groundBelow(m_world, target, r, desired, groundY) && desired.y < groundY + r * 0.8f) {
 			bool slid = false;
 			for (float t = 0.95f; t >= 0.35f && !slid; t -= 0.05f) {
 				const Vec3 p = target + (desired - target) * t;
 				float y = 0.f;
-				if (!groundBelow(p, y) || p.y >= y + r * 0.8f) {
+				if (!groundBelow(m_world, target, r, p, y) || p.y >= y + r * 0.8f) {
 					desired = p;
 					slid = true;
 				}
@@ -926,7 +944,7 @@ void BallController::updateChaseCamera(hgr::Camera* cam, float dt) {
 	const float k = 1.f - expf(-dt * (blocked ? 14.f : guided || m_modern ? 9.f : 3.f));
 	m_camPos += (desired - m_camPos) * k;
 	float waterHeight = 0.f;
-	if (m_waterQuery && m_waterQuery(m_camPos.x, m_camPos.z, waterHeight) && m_camPos.y < waterHeight + r * 0.6f)
+	if (m_waterQuery && m_waterQuery->surfaceAt(m_camPos.x, m_camPos.z, waterHeight) && m_camPos.y < waterHeight + r * 0.6f)
 		m_camPos.y = waterHeight + r * 0.6f;
 	m_camLook += (target - m_camLook) * (1.f - expf(-dt * 8.f));
 	cam->setPosition(math::float3(m_camPos.x, m_camPos.y, m_camPos.z));

@@ -1,6 +1,6 @@
 # Redbound for Symbian^3/Anna/Belle (Qt 4.7.4, GCCE), Harmattan later.
 # In-source build only (Qt 4.7 + sbsv2): use build_symbian.bat.
-# Task 2 state: KA3D plus a stub main; the game sources arrive in Tasks 3-5.
+# Task 3 state: the port layer plus a stub main; platform, audio and launcher arrive in Tasks 4-5.
 
 TEMPLATE = app
 TARGET = redbound
@@ -13,6 +13,6 @@ symbian {
     MMP_RULES += ALWAYS_BUILD_AS_ARM
 }
 
-include(ka3d.pri)
+include(redbound_core.pri)
 
 SOURCES += platforms/symbian/stub_main.cpp
