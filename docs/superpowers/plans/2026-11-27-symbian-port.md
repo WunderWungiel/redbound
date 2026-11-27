@@ -241,16 +241,16 @@ struct InputEvent {
 
 **Already done in Task 5** (the app could not build without it, and Task 5's device check needed touch): the whole `PlayerInput` port of Step 3 except the vibration call sites. That covers the interface above, the keys 8/2/4/6/5/0, the arrows, WASD, Space and `KEY_SELECT`, no controller paths, `FOCUS_LOST` → `resetTouch()`, tilt through `Platform::readTilt` and `PlayerInput::requestRecalibration()`. `SceneWorld`'s `pressure` goes to `Platform::vibrate(0.6, 30-250 ms)` from `LevelSession`, as `Devices::rumble` did. Confirmed on the 808 (modern scheme): touch moves the ball and a double tap jumps. What is left: the tests (Steps 1, 2 and 4), the `vibrate(x, 60)` call sites, and the device check of the other schemes, keys, tilt and vibration (Step 5). Step 2's RED now fails on the missing `FakePlatform`/test target, not on the `handleTouch` signature.
 
-- [ ] **Step 1: Write the failing test** `tests/test_player_input` (desktop, links `PlayerInput.cpp` with a fake `Platform` in `tests/support/FakePlatform.cpp` that implements the same header with settable keys, ticks and tilt):
+- [x] **Step 1: Write the failing test** `tests/test_player_input` (desktop, links `PlayerInput.cpp` with a fake `Platform` in `tests/support/FakePlatform.cpp` that implements the same header with settable keys, ticks and tilt):
   - `double_tap_jumps`: TOUCH_BEGIN/END at (400,240), then again 150 ms later, gives `update(...).jump == true` within the next 3 updates.
   - `focus_lost_releases_fingers`: TOUCH_BEGIN finger 0 at (100,300), TOUCH_MOVE to (200,300), then `FOCUS_LOST`, gives `update().moveX == 0 && moveY == 0` (no stuck finger, Review Focus 4).
   - `keypad_8_moves_forward`: `keyDown(KEY_8)` gives `forward > 0`, and `takeDeviceChange()` reports `Device::Keyboard`.
   - `tilt_right_moves_right`: fake tilt `{2.0, 0, 9.6}` after a neutral `{0, 0, 9.8}` with the accelerometer scheme gives `moveX > 0` (axis convention as remapped by `Platform::readTilt`).
-- [ ] **Step 2: Run** `build_tests.bat`. Expected: compile failure on `handleTouch(const InputEvent&...)`.
+- [x] **Step 2: Run** `build_tests.bat`. Expected: compile failure on `handleTouch(const InputEvent&...)`.
 - [x] **Step 3: Port `PlayerInput`** (done in Task 5, except the `vibrate(x, 60)` call sites). Map 8/2/4/6/5/0, arrows/WASD/Space and `KEY_SELECT` (the d-pad centre on phones that have one) as today. Drop the controller paths. `FOCUS_LOST` calls `resetTouch()`. `Devices::rumble(x)` call sites become `Platform::instance().vibrate(x, 60)`. Tilt reads `Platform::readTilt`, and `Devices::requestRecalibration` moves into `PlayerInput` (`requestRecalibration()`).
-- [ ] **Step 4: Run** `build_tests.bat`. Expected: all pass.
+- [x] **Step 4: Run** `build_tests.bat`. Expected: all pass.
 - [ ] **Step 5: Device check:** both touch schemes from `config.ini` (`controls.touchScheme=modern|classic|accelerometer`), keypad on a phone with keys (E6/E7/C6-01, if available), tilt plus shake-jump, and vibration on landing hard.
-- [ ] **Step 6: Commit:** `git commit -m "Touch, keypad, tilt and vibration through the Qt platform layer"`
+- [x] **Step 6: Commit:** `git commit -m "Touch, keypad, tilt and vibration through the Qt platform layer"`
 
 ---
 
