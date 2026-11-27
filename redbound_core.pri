@@ -1,15 +1,15 @@
 # The port layer (C++03): scene world, ball controller, GLES2 renderer, 2D UI,
 # config and languages, plus the game core, KA3D and the image loader.
-# Included by redbound.pro. Platform, audio and launcher arrive in Tasks 4-5.
+# Included by redbound.pro. Platform and audio arrive in Task 5.
 include($$PWD/game/game.pri)
 include($$PWD/ka3d.pri)
 include($$PWD/redbound_image.pri)
+include($$PWD/launcher.pri)
 
 INCLUDEPATH += $$PWD/port/game \
     $$PWD/port/render/gles2 \
     $$PWD/port/ui \
     $$PWD/port/overlay \
-    $$PWD/port/launcher \
     $$PWD/third_party/stb \
     $$PWD/third_party/dr_libs
 
@@ -21,8 +21,7 @@ HEADERS += \
     $$PWD/port/render/gles2/WaterReflection.h \
     $$PWD/port/ui/Ui.h \
     $$PWD/port/overlay/Config.h \
-    $$PWD/port/overlay/I18n.h \
-    $$PWD/port/launcher/Paths.h
+    $$PWD/port/overlay/I18n.h
 
 SOURCES += \
     $$PWD/port/game/SceneWorld.cpp \
@@ -32,8 +31,7 @@ SOURCES += \
     $$PWD/port/render/gles2/WaterReflection.cpp \
     $$PWD/port/ui/Ui.cpp \
     $$PWD/port/overlay/Config.cpp \
-    $$PWD/port/overlay/I18n.cpp \
-    $$PWD/port/launcher/Paths.cpp
+    $$PWD/port/overlay/I18n.cpp
 
 symbian {
     LIBS += -llibGLESv2 \

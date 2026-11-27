@@ -1,11 +1,17 @@
 #include "Records.h"
 #include "Paths.h"
-#include <cstdio>
+#include <stdio.h>
 #include <string>
 
 namespace redbound {
 
-static const std::vector<int> kDefaultRecords = { 3500, 2000, 1000 };
+static std::vector<int> defaultRecords() {
+	std::vector<int> v;
+	v.push_back(3500);
+	v.push_back(2000);
+	v.push_back(1000);
+	return v;
+}
 
 static std::string recordsPath() { return userDataDir() + "/level2.scores"; }
 
@@ -16,10 +22,10 @@ std::vector<int> arcadeRecords() {
 		while (scores.size() < 3 && fscanf(f, "%d", &v) == 1) scores.push_back(v);
 		fclose(f);
 	}
-	return scores.empty() ? kDefaultRecords : scores;
+	return scores.empty() ? defaultRecords() : scores;
 }
 
-bool arcadeRecordsAreDefault() { return arcadeRecords() == kDefaultRecords; }
+bool arcadeRecordsAreDefault() { return arcadeRecords() == defaultRecords(); }
 
 int recordArcadeScore(int meters, std::vector<int>& scores) {
 	scores = arcadeRecords();
@@ -36,7 +42,7 @@ int recordArcadeScore(int meters, std::vector<int>& scores) {
 	}
 	makeDirectories(userDataDir());
 	if (FILE* f = fopen(recordsPath().c_str(), "w")) {
-		for (int v : scores) fprintf(f, "%d\n", v);
+		for (size_t i = 0; i < scores.size(); ++i) fprintf(f, "%d\n", scores[i]);
 		fclose(f);
 	}
 	return rank;

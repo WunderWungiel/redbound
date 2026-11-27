@@ -1,7 +1,6 @@
 #include "Sha256.h"
-#include <cstdint>
-#include <cstdio>
-#include <vector>
+#include <stdio.h>
+#include <string.h>
 
 namespace redbound {
 
@@ -18,7 +17,8 @@ static const uint32_t K[64] = {
 
 static inline uint32_t rotr(uint32_t x, int n) { return (x >> n) | (x << (32 - n)); }
 
-static void compress(uint32_t h[8], const unsigned char* block) {
+void Sha256::compress(const unsigned char* block) {
+	uint32_t* h = h_;
 	uint32_t w[64];
 	for (int i = 0; i < 16; ++i)
 		w[i] = (uint32_t)block[i * 4] << 24 | (uint32_t)block[i * 4 + 1] << 16 | (uint32_t)block[i * 4 + 2] << 8 | block[i * 4 + 3];
@@ -36,19 +36,53 @@ static void compress(uint32_t h[8], const unsigned char* block) {
 	h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
 }
 
-std::string sha256Hex(const unsigned char* data, size_t size) {
-	uint32_t h[8] = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 };
-	size_t i = 0;
-	for (; i + 64 <= size; i += 64) compress(h, data + i);
-	std::vector<unsigned char> tail(data + i, data + size);
-	tail.push_back(0x80);
-	while (tail.size() % 64 != 56) tail.push_back(0);
-	const uint64_t bits = (uint64_t)size * 8;
-	for (int k = 7; k >= 0; --k) tail.push_back((unsigned char)(bits >> (k * 8)));
-	for (size_t j = 0; j < tail.size(); j += 64) compress(h, &tail[j]);
+Sha256::Sha256() : used_(0), total_(0), done_(false) {
+	static const uint32_t init[8] = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 };
+	memcpy(h_, init, sizeof(h_));
+}
+
+void Sha256::update(const void* data, size_t size) {
+	if (done_) return;
+	const unsigned char* p = (const unsigned char*)data;
+	total_ += size;
+	if (used_ > 0) {
+		const size_t take = size < 64 - used_ ? size : 64 - used_;
+		memcpy(buf_ + used_, p, take);
+		used_ += take;
+		p += take;
+		size -= take;
+		if (used_ < 64) return;
+		compress(buf_);
+		used_ = 0;
+	}
+	for (; size >= 64; p += 64, size -= 64) compress(p);
+	memcpy(buf_, p, size);
+	used_ = size;
+}
+
+std::string Sha256::hexDigest() {
+	if (done_) return digest_;
+	const uint64_t bits = total_ * 8;
+	buf_[used_++] = 0x80;
+	if (used_ > 56) {
+		memset(buf_ + used_, 0, 64 - used_);
+		compress(buf_);
+		used_ = 0;
+	}
+	memset(buf_ + used_, 0, 56 - used_);
+	for (int k = 0; k < 8; ++k) buf_[56 + k] = (unsigned char)(bits >> ((7 - k) * 8));
+	compress(buf_);
+	done_ = true;
 	char out[65];
-	for (int k = 0; k < 8; ++k) snprintf(out + k * 8, 9, "%08x", h[k]);
-	return out;
+	for (int k = 0; k < 8; ++k) sprintf(out + k * 8, "%08x", (unsigned)h_[k]);
+	digest_.assign(out, 64);
+	return digest_;
+}
+
+std::string sha256Hex(const unsigned char* data, size_t size) {
+	Sha256 h;
+	h.update(data, size);
+	return h.hexDigest();
 }
 
 }
