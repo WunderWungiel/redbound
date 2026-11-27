@@ -239,13 +239,15 @@ struct InputEvent {
 - Consumes: `InputEvent`, `Platform::keyDown`, `readTilt`, `vibrate`.
 - Produces: `void PlayerInput::handleTouch(const InputEvent& e, int width, int height);` replaces the `SDL_Event` version. `Finger::id` becomes `int`. `Uint32` becomes `unsigned int`. `Device` becomes `struct Device { enum Type { None, Keyboard, Touch, Tilt }; };` (Mouse and Controller removed).
 
+**Already done in Task 5** (the app could not build without it, and Task 5's device check needed touch): the whole `PlayerInput` port of Step 3 except the vibration call sites. That covers the interface above, the keys 8/2/4/6/5/0, the arrows, WASD, Space and `KEY_SELECT`, no controller paths, `FOCUS_LOST` → `resetTouch()`, tilt through `Platform::readTilt` and `PlayerInput::requestRecalibration()`. `SceneWorld`'s `pressure` goes to `Platform::vibrate(0.6, 30-250 ms)` from `LevelSession`, as `Devices::rumble` did. Confirmed on the 808 (modern scheme): touch moves the ball and a double tap jumps. What is left: the tests (Steps 1, 2 and 4), the `vibrate(x, 60)` call sites, and the device check of the other schemes, keys, tilt and vibration (Step 5). Step 2's RED now fails on the missing `FakePlatform`/test target, not on the `handleTouch` signature.
+
 - [ ] **Step 1: Write the failing test** `tests/test_player_input` (desktop, links `PlayerInput.cpp` with a fake `Platform` in `tests/support/FakePlatform.cpp` that implements the same header with settable keys, ticks and tilt):
   - `double_tap_jumps`: TOUCH_BEGIN/END at (400,240), then again 150 ms later, gives `update(...).jump == true` within the next 3 updates.
   - `focus_lost_releases_fingers`: TOUCH_BEGIN finger 0 at (100,300), TOUCH_MOVE to (200,300), then `FOCUS_LOST`, gives `update().moveX == 0 && moveY == 0` (no stuck finger, Review Focus 4).
   - `keypad_8_moves_forward`: `keyDown(KEY_8)` gives `forward > 0`, and `takeDeviceChange()` reports `Device::Keyboard`.
   - `tilt_right_moves_right`: fake tilt `{2.0, 0, 9.6}` after a neutral `{0, 0, 9.8}` with the accelerometer scheme gives `moveX > 0` (axis convention as remapped by `Platform::readTilt`).
 - [ ] **Step 2: Run** `build_tests.bat`. Expected: compile failure on `handleTouch(const InputEvent&...)`.
-- [ ] **Step 3: Port `PlayerInput`.** Map 8/2/4/6/5/0, arrows/WASD/Space and `KEY_SELECT` (the d-pad centre on phones that have one) as today. Drop the controller paths. `FOCUS_LOST` calls `resetTouch()`. `Devices::rumble(x)` call sites become `Platform::instance().vibrate(x, 60)`. Tilt reads `Platform::readTilt`, and `Devices::requestRecalibration` moves into `PlayerInput` (`requestRecalibration()`).
+- [x] **Step 3: Port `PlayerInput`** (done in Task 5, except the `vibrate(x, 60)` call sites). Map 8/2/4/6/5/0, arrows/WASD/Space and `KEY_SELECT` (the d-pad centre on phones that have one) as today. Drop the controller paths. `FOCUS_LOST` calls `resetTouch()`. `Devices::rumble(x)` call sites become `Platform::instance().vibrate(x, 60)`. Tilt reads `Platform::readTilt`, and `Devices::requestRecalibration` moves into `PlayerInput` (`requestRecalibration()`).
 - [ ] **Step 4: Run** `build_tests.bat`. Expected: all pass.
 - [ ] **Step 5: Device check:** both touch schemes from `config.ini` (`controls.touchScheme=modern|classic|accelerometer`), keypad on a phone with keys (E6/E7/C6-01, if available), tilt plus shake-jump, and vibration on landing hard.
 - [ ] **Step 6: Commit:** `git commit -m "Touch, keypad, tilt and vibration through the Qt platform layer"`
@@ -304,6 +306,8 @@ struct InputEvent {
 - Produces: config keys `graphics.textureFormat` (`16bit` default, `32bit`), `graphics.textureScale` (`1`, `2` = half resolution; default `1`, and `2` automatically when `GL_MAX_TEXTURE_SIZE < 2048` or after a `GL_OUT_OF_MEMORY`), `graphics.fpsLimit` (default `30`; `0` = no limit), `graphics.waterReflection` (default `0` on Symbian), and the log line `GL: texture <name> <w>x<h> <format> <bytes>` plus a running total `GL: textures total <MB> MB`.
 - Function: `void convertRgba8ToRgb565(const unsigned char* src, int pixels, unsigned short* dst);` and `void convertRgba8ToRgba4444(...)` in `ImageLoader`. Opaque textures use 565, textures with alpha use 4444. PVRTC is always decoded on the CPU (Broadcom VideoCore GPUs have no PVRTC). Log `GL_EXTENSIONS` once at start.
 
+Task 5 device run (808): level 1 runs, but slowly. Measure here first (the `Perf:` line from Step 5) before deciding what to cut.
+
 - [ ] **Step 1: Write the failing test** `tests/test_image_convert`: the pixel (255,0,0,255) becomes `0xF800` in 565, (0,255,0,255) becomes `0x07E0`, (255,255,255,0) becomes `0xFFF0` in 4444, and `textureScale 2` on a 4x4 image gives a 2x2 box-filtered image whose top-left pixel is the average of the source 2x2.
 - [ ] **Step 2: Run** `build_tests.bat`. Expected: compile failure.
 - [ ] **Step 3: Implement** the conversions, the scale, the upload path picking `GL_UNSIGNED_SHORT_5_6_5`/`GL_UNSIGNED_SHORT_4_4_4_4`, the logging, the fps limit (sleep the rest of the frame with `usleep`, which Open C provides on Symbian, after `pollEvents`), and the defaults.
@@ -322,9 +326,11 @@ struct InputEvent {
 - Consumes: `FOCUS_LOST`/`FOCUS_GAINED`, `Platform::isActive()`.
 - Produces: while inactive, `LevelSession` doesn't render or swap. It calls `pollEvents` and then waits about 100 ms per loop through `processEvents(QEventLoop::WaitForMoreEvents)` with a 100 ms timer, opens the original pause menu, and sets `Audio::setPaused(true)` (as 1.2.0 already does on focus loss). If the GL context was lost (the first `glGetError()` after returning reports `GL_CONTEXT_LOST`, `isValid()` is false, or `eglGetCurrentContext()` is 0), the level reloads from the start with the log line `GL: context lost, reloading level` instead of crashing. The red End key or a task-switcher close gives `QUIT`, and the session ends cleanly: the audio stops, the config is saved, the log is flushed.
 
+- Known bug from Task 5 (808): the pause menu's task-switcher button (`MenuAction::Minimize` → `Platform::minimize()` → `QWidget::showMinimized()`) brings up the applications menu, but the game still acts as if it is in the foreground (no `FOCUS_LOST`). Fix it here: send the app to the background properly (for example `TApaTask::SendToBackground()` on Symbian) and make sure the game pauses as with the menu key.
+
 - [ ] **Step 1: Implement** as above.
 - [ ] **Step 2: Build** with `build_symbian.bat`.
-- [ ] **Step 3: Device check list** (Review Focus 1): (a) the menu key mid-level, then return: paused, with the image or a reload; (b) a phone call mid-level (or an alarm); (c) open the camera app, then return, to put pressure on graphics memory; (d) close from the task switcher; (e) the End key; (f) leave it 5 minutes in the background. Each must end with no panic note and a clean log.
+- [ ] **Step 3: Device check list** (Review Focus 1), plus the task-switcher button: (a) the menu key mid-level, then return: paused, with the image or a reload; (b) a phone call mid-level (or an alarm); (c) open the camera app, then return, to put pressure on graphics memory; (d) close from the task switcher; (e) the End key; (f) leave it 5 minutes in the background. Each must end with no panic note and a clean log.
 - [ ] **Step 4: Commit:** `git commit -m "Background and foreground handling on Symbian: pause, no rendering while hidden, reload after a lost GL context"`
 
 ---

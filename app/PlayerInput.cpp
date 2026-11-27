@@ -1,6 +1,6 @@
 #include "PlayerInput.h"
-#include "Config.h"
-#include "Devices.h"
+#include "../port/overlay/Config.h"
+#include "../port/platform/Platform.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -9,11 +9,29 @@ namespace redbound {
 
 static float clampUnit(float v) { return std::max(-1.f, std::min(1.f, v)); }
 
-PlayerInput::Device PlayerInput::takeDeviceChange() {
-	if (m_pending == Device::None || m_pending == m_reported || SDL_GetTicks() - m_lastReport < 1500) return Device::None;
+static float distance(float dx, float dy) { return std::sqrt(dx * dx + dy * dy); }
+
+static float wrapAngle(float a) {
+	while (a > 3.14159265f) a -= 6.2831853f;
+	while (a < -3.14159265f) a += 6.2831853f;
+	return a;
+}
+
+static unsigned int now() { return Platform::instance().ticksMs(); }
+
+PlayerInput::PlayerInput()
+    : m_holdYawSpeed(0.f), m_lookPendingX(0.f), m_lookPendingY(0.f), m_lastLookTime(0), m_device(Device::None),
+      m_reported(Device::None), m_pending(Device::None), m_lastReport(0), m_lastTap(0), m_jumpFrames(0), m_flickTime(0.f),
+      m_flickX(0.f), m_flickY(0.f), m_neutralRoll(0.f), m_neutralPitch(0.f), m_hasNeutral(false), m_gravityReady(false),
+      m_recalibrate(false), m_shakeCooldown(0.f), m_wasControllable(false), m_modern(false) {
+	m_gravity[0] = m_gravity[1] = m_gravity[2] = 0.f;
+}
+
+PlayerInput::Device::Type PlayerInput::takeDeviceChange() {
+	if (m_pending == Device::None || m_pending == m_reported || now() - m_lastReport < 1500) return Device::None;
 	m_reported = m_pending;
 	m_pending = Device::None;
-	m_lastReport = SDL_GetTicks();
+	m_lastReport = now();
 	return m_reported;
 }
 
@@ -23,25 +41,15 @@ std::string PlayerInput::touchScheme() {
 }
 
 void PlayerInput::registerTap(const Finger& f, float x, float y, int width, int height) {
-	const float moved = std::hypot((x - f.startX) * width, (y - f.startY) * height);
-	const Uint32 now = SDL_GetTicks();
-	if (now - f.startTime >= 250 || moved >= height * 0.04f) return;
-	if (m_lastTap && now - m_lastTap < 350) {
+	const float moved = distance((x - f.startX) * width, (y - f.startY) * height);
+	const unsigned int t = now();
+	if (t - f.startTime >= 250 || moved >= height * 0.04f) return;
+	if (m_lastTap && t - m_lastTap < 350) {
 		m_jumpFrames = 6;
 		m_lastTap = 0;
 	} else {
-		m_lastTap = now;
+		m_lastTap = t;
 	}
-}
-
-static bool fingerStillDown(SDL_FingerID id) {
-	for (int d = 0; d < SDL_GetNumTouchDevices(); ++d) {
-		const SDL_TouchID touch = SDL_GetTouchDevice(d);
-		for (int i = 0; i < SDL_GetNumTouchFingers(touch); ++i)
-			if (SDL_Finger* f = SDL_GetTouchFinger(touch, i))
-				if (f->id == id) return true;
-	}
-	return false;
 }
 
 void PlayerInput::resetTouch() {
@@ -51,72 +59,69 @@ void PlayerInput::resetTouch() {
 	m_flickTime = 0.f;
 }
 
-void PlayerInput::handleTouch(const SDL_Event& e, int width, int height) {
+void PlayerInput::handleTouch(const InputEvent& e, int width, int height) {
+	if (e.type == InputEvent::FOCUS_LOST) {
+		resetTouch();
+		return;
+	}
+	if (width <= 0 || height <= 0) return;
 	const std::string scheme = touchScheme();
 	if (scheme == "accelerometer") return;
-	if (e.type == SDL_FINGERDOWN) {
-		if (e.tfinger.x < 0.12f && e.tfinger.y < 0.15f) return;
-		Finger* f = nullptr;
-		if (scheme == "modern") f = e.tfinger.x < 0.5f ? (!m_move.active ? &m_move : nullptr) : (!m_look.active ? &m_look : nullptr);
-		else f = !m_move.active ? &m_move : !m_look.active ? &m_look : nullptr;
+	const float tx = e.x / width, ty = e.y / height;
+	if (e.type == InputEvent::TOUCH_BEGIN) {
+		if (tx < 0.12f && ty < 0.15f) return;
+		Finger* f = 0;
+		if (scheme == "modern") f = tx < 0.5f ? (!m_move.active ? &m_move : 0) : (!m_look.active ? &m_look : 0);
+		else f = !m_move.active ? &m_move : !m_look.active ? &m_look : 0;
 		if (!f) return;
 		f->active = true;
 		f->swiping = false;
-		f->id = e.tfinger.fingerId;
-		f->startX = f->x = f->restX = e.tfinger.x;
-		f->startY = f->y = f->restY = e.tfinger.y;
-		f->startTime = f->restTime = SDL_GetTicks();
-	} else if (e.type == SDL_FINGERMOTION) {
-		Finger* f = m_move.active && e.tfinger.fingerId == m_move.id ? &m_move : m_look.active && e.tfinger.fingerId == m_look.id ? &m_look : nullptr;
+		f->id = e.finger;
+		f->startX = f->x = f->restX = tx;
+		f->startY = f->y = f->restY = ty;
+		f->startTime = f->restTime = now();
+	} else if (e.type == InputEvent::TOUCH_MOVE) {
+		Finger* f = m_move.active && e.finger == m_move.id ? &m_move : m_look.active && e.finger == m_look.id ? &m_look : 0;
 		if (!f) return;
 		if (f == &m_look) {
-			m_lookPendingX += e.tfinger.x - f->x;
-			m_lookPendingY += e.tfinger.y - f->y;
-			m_lastLookTime = SDL_GetTicks();
+			m_lookPendingX += tx - f->x;
+			m_lookPendingY += ty - f->y;
+			m_lastLookTime = now();
 		}
-		f->x = e.tfinger.x;
-		f->y = e.tfinger.y;
-		if (std::hypot((f->x - f->startX) * width, (f->y - f->startY) * height) > height * 0.06f) f->swiping = true;
-		if (std::hypot((f->x - f->restX) * width, (f->y - f->restY) * height) > height * 0.025f) {
+		f->x = tx;
+		f->y = ty;
+		if (distance((f->x - f->startX) * width, (f->y - f->startY) * height) > height * 0.06f) f->swiping = true;
+		if (distance((f->x - f->restX) * width, (f->y - f->restY) * height) > height * 0.025f) {
 			f->restX = f->x;
 			f->restY = f->y;
-			f->restTime = SDL_GetTicks();
+			f->restTime = now();
 		}
-	} else if (e.type == SDL_FINGERUP) {
-		if (m_move.active && e.tfinger.fingerId == m_move.id) {
+	} else if (e.type == InputEvent::TOUCH_END) {
+		if (m_move.active && e.finger == m_move.id) {
 			m_move.active = false;
-			registerTap(m_move, e.tfinger.x, e.tfinger.y, width, height);
-			const float dx = (e.tfinger.x - m_move.startX) * width, dy = (e.tfinger.y - m_move.startY) * height;
-			const float moved = std::hypot(dx, dy);
-			if (moved > height * 0.06f && SDL_GetTicks() - m_move.startTime < 220) {
+			registerTap(m_move, tx, ty, width, height);
+			const float dx = (tx - m_move.startX) * width, dy = (ty - m_move.startY) * height;
+			const float moved = distance(dx, dy);
+			if (moved > height * 0.06f && now() - m_move.startTime < 220) {
 				m_flickTime = 0.35f;
 				m_flickX = dx / moved;
 				m_flickY = -dy / moved;
 			}
-			if (m_look.active && touchScheme() == "classic") {
+			if (m_look.active && scheme == "classic") {
 				m_move = m_look;
 				m_move.startX = m_move.x;
 				m_move.startY = m_move.y;
 				m_move.swiping = false;
 				m_look.active = false;
 			}
-		} else if (m_look.active && e.tfinger.fingerId == m_look.id) {
+		} else if (m_look.active && e.finger == m_look.id) {
 			m_look.active = false;
-			registerTap(m_look, e.tfinger.x, e.tfinger.y, width, height);
+			registerTap(m_look, tx, ty, width, height);
 		}
 	}
 }
 
-bool PlayerInput::anyJumpButton() const {
-	for (SDL_GameController* pad : Devices::instance().gamepads())
-		if (SDL_GameControllerGetAttached(pad) && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_A)) return true;
-	return false;
-}
-
-void PlayerInput::readTilt(float dt, float& tiltX, float& tiltY) {
-	Devices& devices = Devices::instance();
-	float a[3];
-	if (!devices.accelerometer() || SDL_SensorGetData(devices.accelerometer(), a, 3) != 0) return;
+void PlayerInput::readTilt(float dt, const float a[3], float& tiltX, float& tiltY) {
 	if (!m_gravityReady) {
 		for (int c = 0; c < 3; ++c) m_gravity[c] = a[c];
 		m_gravityReady = true;
@@ -126,24 +131,20 @@ void PlayerInput::readTilt(float dt, float& tiltX, float& tiltY) {
 	if (length < 5.f) return;
 	float n[3];
 	for (int c = 0; c < 3; ++c) n[c] = m_gravity[c] / length;
-	const float sign = SDL_GetDisplayOrientation(0) == SDL_ORIENTATION_LANDSCAPE_FLIPPED ? -1.f : 1.f;
+	// Platform::readTilt gives the unflipped landscape axes 1.2.0's maths expects (Task 0 FINDINGS): sign +1.
+	const float sign = 1.f;
 	const float roll = atan2f(-sign * n[1], n[2]);
 	const float pitch = atan2f(sign * n[0], n[2]);
-	if (!m_hasNeutral || devices.recalibrationRequested()) {
+	if (!m_hasNeutral || m_recalibrate) {
 		m_neutralRoll = roll;
 		m_neutralPitch = pitch;
 		m_hasNeutral = true;
-		devices.clearRecalibration();
+		m_recalibrate = false;
 	}
-	auto angle = [](float a) {
-		while (a > 3.14159265f) a -= 6.2831853f;
-		while (a < -3.14159265f) a += 6.2831853f;
-		return a;
-	};
 	Config& cfg = Config::get();
 	const float sensitivity = cfg.num("controls.tilt_sensitivity", 1.f) / 0.35f;
-	float tx = -angle(roll - m_neutralRoll) * sensitivity;
-	float ty = -angle(pitch - m_neutralPitch) * sensitivity;
+	float tx = -wrapAngle(roll - m_neutralRoll) * sensitivity;
+	float ty = -wrapAngle(pitch - m_neutralPitch) * sensitivity;
 	if (cfg.flag("controls.tilt_invert_x", false)) tx = -tx;
 	if (cfg.flag("controls.tilt_invert_y", false)) ty = -ty;
 	tx = clampUnit(tx);
@@ -160,66 +161,19 @@ void PlayerInput::readTilt(float dt, float& tiltX, float& tiltY) {
 
 PlayerCommand PlayerInput::update(float dt, int width, int height, bool controllable) {
 	Config& cfg = Config::get();
-	Devices& devices = Devices::instance();
-	const Uint8* k = SDL_GetKeyboardState(0);
+	Platform& platform = Platform::instance();
 	PlayerCommand cmd;
 	float forward = 0.f, turn = 0.f;
-	if (k[SDL_SCANCODE_W] || k[SDL_SCANCODE_UP] || k[SDL_SCANCODE_KP_8] || k[SDL_SCANCODE_8]) forward += 1.f;
-	if (k[SDL_SCANCODE_S] || k[SDL_SCANCODE_DOWN] || k[SDL_SCANCODE_KP_2] || k[SDL_SCANCODE_2]) forward -= 1.f;
-	if (k[SDL_SCANCODE_D] || k[SDL_SCANCODE_RIGHT] || k[SDL_SCANCODE_KP_6] || k[SDL_SCANCODE_6]) turn += 1.f;
-	if (k[SDL_SCANCODE_A] || k[SDL_SCANCODE_LEFT] || k[SDL_SCANCODE_KP_4] || k[SDL_SCANCODE_4]) turn -= 1.f;
+	if (platform.keyDown(KEY_W) || platform.keyDown(KEY_UP) || platform.keyDown(KEY_8)) forward += 1.f;
+	if (platform.keyDown(KEY_S) || platform.keyDown(KEY_DOWN) || platform.keyDown(KEY_2)) forward -= 1.f;
+	if (platform.keyDown(KEY_D) || platform.keyDown(KEY_RIGHT) || platform.keyDown(KEY_6)) turn += 1.f;
+	if (platform.keyDown(KEY_A) || platform.keyDown(KEY_LEFT) || platform.keyDown(KEY_4)) turn -= 1.f;
 	const bool keyboard = forward != 0.f || turn != 0.f;
-	bool jump = k[SDL_SCANCODE_SPACE] || k[SDL_SCANCODE_KP_5] || k[SDL_SCANCODE_KP_0] || k[SDL_SCANCODE_5] || k[SDL_SCANCODE_0];
+	bool jump = platform.keyDown(KEY_SPACE) || platform.keyDown(KEY_5) || platform.keyDown(KEY_0) || platform.keyDown(KEY_SELECT);
 	const bool keyboardJump = jump;
-	bool jumpPad = false;
-	const float deadzone = cfg.num("controls.deadzone", 0.22f);
-	float lx = 0.f, ly = 0.f, rx = 0.f, ry = 0.f;
-	bool dpad = false;
-	for (SDL_GameController* pad : devices.gamepads()) {
-		if (!SDL_GameControllerGetAttached(pad)) continue;
-		auto axis = [&](SDL_GameControllerAxis a) {
-			const float v = SDL_GameControllerGetAxis(pad, a) / 32767.f;
-			return std::fabs(v) < deadzone ? 0.f : v;
-		};
-		if (std::fabs(axis(SDL_CONTROLLER_AXIS_LEFTX)) + std::fabs(axis(SDL_CONTROLLER_AXIS_LEFTY)) > std::fabs(lx) + std::fabs(ly)) {
-			lx = axis(SDL_CONTROLLER_AXIS_LEFTX);
-			ly = -axis(SDL_CONTROLLER_AXIS_LEFTY);
-		}
-		if (std::fabs(axis(SDL_CONTROLLER_AXIS_RIGHTX)) + std::fabs(axis(SDL_CONTROLLER_AXIS_RIGHTY)) > std::fabs(rx) + std::fabs(ry)) {
-			rx = axis(SDL_CONTROLLER_AXIS_RIGHTX);
-			ry = axis(SDL_CONTROLLER_AXIS_RIGHTY);
-		}
-		if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_UP)) { forward += 1.f; dpad = true; }
-		if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_DOWN)) { forward -= 1.f; dpad = true; }
-		if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) { turn += 1.f; dpad = true; }
-		if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_LEFT)) { turn -= 1.f; dpad = true; }
-		if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_A) || SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_B)) jump = jumpPad = true;
-	}
-	for (SDL_Joystick* js : devices.joysticks()) {
-		if (!SDL_JoystickGetAttached(js)) continue;
-		auto axis = [&](int a) {
-			if (a >= SDL_JoystickNumAxes(js)) return 0.f;
-			const float v = SDL_JoystickGetAxis(js, a) / 32767.f;
-			return std::fabs(v) < deadzone ? 0.f : v;
-		};
-		if (lx == 0.f && ly == 0.f) {
-			lx = axis(0);
-			ly = -axis(1);
-		}
-		const Uint8 hat = SDL_JoystickNumHats(js) > 0 ? SDL_JoystickGetHat(js, 0) : 0;
-		if (hat & SDL_HAT_UP) { forward += 1.f; dpad = true; }
-		if (hat & SDL_HAT_DOWN) { forward -= 1.f; dpad = true; }
-		if (hat & SDL_HAT_RIGHT) { turn += 1.f; dpad = true; }
-		if (hat & SDL_HAT_LEFT) { turn -= 1.f; dpad = true; }
-		for (int b = 0; b < std::min(2, SDL_JoystickNumButtons(js)); ++b)
-			if (SDL_JoystickGetButton(js, b)) jump = true;
-	}
 	const std::string scheme = touchScheme();
 	if (scheme == "accelerometer") resetTouch();
-	if (SDL_GetNumTouchDevices() > 0) {
-		if (m_move.active && !fingerStillDown(m_move.id)) m_move.active = false;
-		if (m_look.active && !fingerStillDown(m_look.id)) m_look.active = false;
-	}
+	platform.setTiltEnabled(scheme == "accelerometer");
 	float touchX = 0.f, touchY = 0.f, holdTarget = 0.f;
 	bool touchActive = m_look.active;
 	if (m_move.active) {
@@ -238,9 +192,9 @@ PlayerCommand PlayerInput::update(float dt, int width, int height, bool controll
 				touchX *= response / magnitude;
 				touchY *= response / magnitude;
 			}
-		} else if (scheme == "classic" && SDL_GetTicks() - m_move.restTime > 200) {
+		} else if (scheme == "classic" && now() - m_move.restTime > 200) {
 			holdTarget = m_move.restX > 0.5f ? 1.f : -1.f;
-			m_lastLookTime = SDL_GetTicks();
+			m_lastLookTime = now();
 		}
 	}
 	m_holdYawSpeed += (holdTarget * 1.8f - m_holdYawSpeed) * std::min(1.f, dt * 10.f);
@@ -264,38 +218,30 @@ PlayerCommand PlayerInput::update(float dt, int width, int height, bool controll
 		jump = true;
 		--m_jumpFrames;
 	}
-	if (controllable && !m_wasControllable) devices.requestRecalibration();
+	if (controllable && !m_wasControllable) m_recalibrate = true;
 	m_wasControllable = controllable;
-	const bool tilt = touchScheme() == "accelerometer" && devices.accelerometer();
+	float accel[3];
+	const bool tilt = scheme == "accelerometer" && platform.readTilt(accel);
 	if (tilt) {
-		readTilt(dt, touchX, touchY);
+		readTilt(dt, accel, touchX, touchY);
 		touchActive = true;
 	}
 	forward = clampUnit(forward);
 	turn = clampUnit(turn);
-	const bool sticks = lx != 0.f || ly != 0.f || rx != 0.f || ry != 0.f;
-	const bool mouseOrbit = m_orbitX != 0.f || m_orbitY != 0.f;
-	Device used = Device::None;
+	Device::Type used = Device::None;
 	if (tilt) used = Device::Tilt;
 	else if (touchActive) used = Device::Touch;
-	else if (mouseOrbit || (m_mouseCaptured && keyboard)) used = Device::Mouse;
-	else if (dpad || sticks || jumpPad) used = Device::Controller;
 	else if (keyboard || keyboardJump) used = Device::Keyboard;
 	if (used != Device::None && used != m_device) {
 		if (m_device != Device::None) m_pending = used;
 		m_device = used;
 	}
-	if (touchActive || mouseOrbit || (m_mouseCaptured && keyboard)) m_modern = true;
-	else if (dpad || keyboard) m_modern = false;
-	else if (sticks) m_modern = true;
-	const float sensitivity = cfg.num("controls.camera_sensitivity", 1.f);
-	const float invertY = cfg.flag("controls.invert_y", false) ? -1.f : 1.f;
-	cmd.cameraYaw = (rx * 2.6f * dt + m_orbitX * 0.005f) * sensitivity + lookYaw;
-	cmd.cameraPitch = (ry * 1.8f * dt + m_orbitY * 0.005f) * sensitivity * invertY + lookPitch;
-	m_orbitX = m_orbitY = 0.f;
-	const bool leftStick = lx != 0.f || ly != 0.f;
-	cmd.moveX = leftStick ? lx : turn;
-	cmd.moveY = leftStick ? ly : forward;
+	if (touchActive) m_modern = true;
+	else if (keyboard) m_modern = false;
+	cmd.cameraYaw = lookYaw;
+	cmd.cameraPitch = lookPitch;
+	cmd.moveX = turn;
+	cmd.moveY = forward;
 	if (touchActive && (touchX != 0.f || touchY != 0.f)) {
 		cmd.moveX = touchX;
 		cmd.moveY = touchY;
@@ -304,16 +250,12 @@ PlayerCommand PlayerInput::update(float dt, int width, int height, bool controll
 		turn += touchX;
 		forward += touchY;
 	}
-	if (!m_modern && leftStick) {
-		turn = lx;
-		forward = ly;
-	}
 	cmd.forward = forward;
 	cmd.turn = turn;
 	cmd.jump = jump;
 	cmd.modern = m_modern;
 	cmd.followPath = tilt && cfg.str("controls.tilt_camera", "follow") == "follow";
-	cmd.autoFollow = scheme == "modern" && m_move.active && SDL_GetTicks() - m_lastLookTime > 1000;
+	cmd.autoFollow = scheme == "modern" && m_move.active && now() - m_lastLookTime > 1000;
 	return cmd;
 }
 

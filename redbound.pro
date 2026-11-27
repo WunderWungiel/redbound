@@ -1,18 +1,66 @@
 # Redbound for Symbian^3/Anna/Belle (Qt 4.7.4, GCCE), Harmattan later.
 # In-source build only (Qt 4.7 + sbsv2): use build_symbian.bat.
-# Task 3 state: the port layer plus a stub main; platform, audio and launcher arrive in Tasks 4-5.
 
 TEMPLATE = app
 TARGET = redbound
 VERSION = 1.2.0
+QT += opengl
+CONFIG += mobility
+MOBILITY += sensors \
+    feedback \
+    multimedia
 
 symbian {
     TARGET.UID3 = 0xE5B0D3A1
     TARGET.EPOCSTACKSIZE = 0x14000
     TARGET.EPOCHEAPSIZE = 0x100000 0x4000000
     MMP_RULES += ALWAYS_BUILD_AS_ARM
+    LIBS += -lhal \
+        -leuser
+    vendorinfo = "%{\"Redbound\"}" ":\"Redbound\""
+    redbound_vendor.pkg_prerules = vendorinfo
+    DEPLOYMENT += redbound_vendor
 }
 
 include(redbound_core.pri)
 
-SOURCES += platforms/symbian/stub_main.cpp
+INCLUDEPATH += $$PWD/app \
+    $$PWD/port/audio \
+    $$PWD/port/platform
+
+HEADERS += \
+    $$PWD/port/platform/Input.h \
+    $$PWD/port/platform/Platform.h \
+    $$PWD/port/platform/GameWidget.h \
+    $$PWD/port/audio/Audio.h \
+    $$PWD/app/AmbientSounds.h \
+    $$PWD/app/AppContext.h \
+    $$PWD/app/FadeOverlay.h \
+    $$PWD/app/FileUtils.h \
+    $$PWD/app/Hud.h \
+    $$PWD/app/LaunchOptions.h \
+    $$PWD/app/LevelMenu.h \
+    $$PWD/app/LevelSession.h \
+    $$PWD/app/Log.h \
+    $$PWD/app/PlayerInput.h \
+    $$PWD/app/SceneSetup.h \
+    $$PWD/app/SceneTarget.h \
+    $$PWD/app/SkyRenderer.h
+
+SOURCES += \
+    $$PWD/port/platform/Platform.cpp \
+    $$PWD/port/platform/GameWidget.cpp \
+    $$PWD/port/audio/Audio.cpp \
+    $$PWD/app/AmbientSounds.cpp \
+    $$PWD/app/FadeOverlay.cpp \
+    $$PWD/app/FileUtils.cpp \
+    $$PWD/app/Hud.cpp \
+    $$PWD/app/LaunchOptions.cpp \
+    $$PWD/app/LevelMenu.cpp \
+    $$PWD/app/LevelSession.cpp \
+    $$PWD/app/Log.cpp \
+    $$PWD/app/PlayerInput.cpp \
+    $$PWD/app/SceneSetup.cpp \
+    $$PWD/app/SceneTarget.cpp \
+    $$PWD/app/SkyRenderer.cpp \
+    $$PWD/app/main.cpp

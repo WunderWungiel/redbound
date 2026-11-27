@@ -1,7 +1,7 @@
 #include "Hud.h"
 #include "BallController.h"
 #include "FileUtils.h"
-#include "Paths.h"
+#include "../port/launcher/Paths.h"
 #include "Records.h"
 #include "SceneWorld.h"
 #include "Ui.h"

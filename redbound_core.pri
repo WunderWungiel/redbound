@@ -1,6 +1,6 @@
 # The port layer (C++03): scene world, ball controller, GLES2 renderer, 2D UI,
 # config and languages, plus the game core, KA3D and the image loader.
-# Included by redbound.pro. Platform and audio arrive in Task 5.
+# Included by redbound.pro, which adds the platform layer, audio and app/.
 include($$PWD/game/game.pri)
 include($$PWD/ka3d.pri)
 include($$PWD/redbound_image.pri)

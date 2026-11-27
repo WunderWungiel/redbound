@@ -19,7 +19,7 @@ void AmbientSounds::load(hgr::Scene* scene, Audio& audio) {
 		if (music != std::string::npos && (music == 0 || text[music - 1] == '\n')) {
 			const size_t end = text.find('\n', music);
 			std::string file = text.substr(music + 6, end == std::string::npos ? std::string::npos : end - music - 6);
-			while (!file.empty() && (file.back() == '\r' || file.back() == ' ')) file.pop_back();
+			while (!file.empty() && (file[file.size() - 1] == '\r' || file[file.size() - 1] == ' ')) file.erase(file.size() - 1);
 			if (!file.empty()) {
 				audio.playMusic(file);
 				printf("audio: music %s\n", file.c_str());
@@ -33,7 +33,7 @@ void AmbientSounds::load(hgr::Scene* scene, Audio& audio) {
 			const size_t e = text.find('\n', a);
 			std::string line = text.substr(a, e == std::string::npos ? std::string::npos : e - a);
 			a = e == std::string::npos ? text.size() : e + 1;
-			while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+			while (!line.empty() && (line[line.size() - 1] == '\r' || line[line.size() - 1] == ' ')) line.erase(line.size() - 1);
 			const size_t eq = line.find('=');
 			if (eq == std::string::npos) continue;
 			const std::string k = line.substr(0, eq), v = line.substr(eq + 1), lv = toLower(v);
@@ -56,7 +56,8 @@ void AmbientSounds::load(hgr::Scene* scene, Audio& audio) {
 }
 
 void AmbientSounds::update(hgr::Scene* scene, Audio& audio, const math::float3& listener) {
-	for (Sound& s : m_sounds) {
+	for (size_t i = 0; i < m_sounds.size(); ++i) {
+		Sound& s = m_sounds[i];
 		bool linked = false;
 		for (hgr::Node* p = s.node; p; p = p->parent())
 			if (p == (hgr::Node*)scene) { linked = true; break; }

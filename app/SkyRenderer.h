@@ -8,13 +8,14 @@ namespace redbound {
 
 class SkyRenderer {
 public:
+	SkyRenderer() : m_tex(0), m_prog(0), m_mode(GL_TRIANGLES) {}
 	bool init(hgr::Node* sky);
 	void draw(hgr::Camera* camera, int width, int height);
 private:
 	std::vector<float> m_verts;
 	std::vector<unsigned short> m_idx;
-	GLuint m_tex = 0, m_prog = 0;
-	GLenum m_mode = GL_TRIANGLES;
+	GLuint m_tex, m_prog;
+	GLenum m_mode;
 };
 
 }

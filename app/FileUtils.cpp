@@ -1,5 +1,4 @@
 #include "FileUtils.h"
-#include "Paths.h"
 #include <cctype>
 #include <sys/stat.h>
 
@@ -21,12 +20,12 @@ std::string parentDirectory(const std::string& path) {
 }
 
 std::string withTrailingSlash(std::string path) {
-	if (!path.empty() && path.back() != '/') path += '/';
+	if (!path.empty() && path[path.size() - 1] != '/') path += '/';
 	return path;
 }
 
 std::string toLower(std::string s) {
-	for (char& c : s) c = (char)tolower((unsigned char)c);
+	for (size_t i = 0; i < s.size(); ++i) s[i] = (char)tolower((unsigned char)s[i]);
 	return s;
 }
 

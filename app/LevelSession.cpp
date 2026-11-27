@@ -1,19 +1,12 @@
 #include "LevelSession.h"
-#include "AndroidBridge.h"
-#include "Icons.h"
-#include "I18n.h"
-#include <cstdarg>
 #include "AppContext.h"
 #include "Audio.h"
-#include "BallController.h"
-#include "Config.h"
-#include "Devices.h"
+#include "../port/overlay/Config.h"
 #include "FileUtils.h"
 #include "GLES2.h"
-#include "Overlay.h"
-#include "SceneWorld.h"
 #include "Ui.h"
 #include "WaterReflection.h"
+#include "../port/platform/Platform.h"
 #include <hgr/Camera.h>
 #include <hgr/DefaultResourceManager.h>
 #include <hgr/Dummy.h>
@@ -36,14 +29,39 @@
 #include <cstdlib>
 #include <cstring>
 #include <dirent.h>
+#include <unistd.h>
 
 namespace redbound {
 
-static void swapWindow(void* window) { SDL_GL_SwapWindow((SDL_Window*)window); }
+static void swapWindow(void*) { Platform::instance().swapBuffers(); }
 
 static bool traceEnabled() { return getenv("REDBOUND_TRACE") != 0; }
 
-LevelSession::LevelSession(AppContext& app, const LaunchOptions& options) : m_app(app), m_options(options), m_position(0, 200, -600) {}
+static void applyAudioSettings(Audio& audio) {
+	Config& c = Config::get();
+	audio.setMuted(c.flag("audio.mute", false));
+	audio.setMasterVolume(c.num("audio.volume", 1.f));
+	audio.setMusicMuted(c.flag("audio.music_mute", false));
+	audio.setMusicVolume(c.num("audio.music_volume", 1.f));
+	audio.setSoundsMuted(c.flag("audio.sounds_mute", false));
+	audio.setSoundsVolume(c.num("audio.sounds_volume", 1.f));
+}
+
+static std::vector<std::string> levelArgs(const char* mode, const std::string& file) {
+	std::vector<std::string> args;
+	args.push_back(mode);
+	args.push_back("--from-menu");
+	args.push_back(file);
+	return args;
+}
+
+bool LevelSession::WaterAdapter::surfaceAt(float x, float z, float& height) const { return water && water->surfaceAt(x, z, height); }
+
+LevelSession::LevelSession(AppContext& app, const LaunchOptions& options)
+    : m_app(app), m_options(options), m_hasUi(false), m_clearColor(0xFF6688AAu), m_running(true), m_results(false), m_needCapture(false),
+      m_completeTimer(0.f), m_boostWas(false), m_orientationLocked(false), m_fps(0.f), m_fpsTime(0.f), m_fpsFrames(0), m_freeFly(false),
+      m_followGameCamera(true), m_helpersVisible(false), m_devCamera(-1), m_yaw(0.f), m_pitch(0.f), m_position(0, 200, -600), m_frame(0),
+      m_baseFov(-1.f) {}
 
 LevelSession::~LevelSession() {}
 
@@ -70,11 +88,11 @@ void LevelSession::showLoadingScreen() {
 	if (!m_options.fromMenu) m_ui->drawSprite("LOADING", "LOADING_ROVIO", m_ui->width() * 0.5f, 225.f);
 	m_ui->drawSprite("LOADING", "LOADING_TEXT", m_ui->width() - 135.f, 451.f);
 	m_ui->end();
-	SDL_GL_SwapWindow(m_app.window);
+	m_app.platform->swapBuffers();
 }
 
 void LevelSession::loadScene() {
-	m_ctx = new gr::GLES2_Context(m_app.width, m_app.height, swapWindow, m_app.window);
+	m_ctx = new gr::GLES2_Context(m_app.width, m_app.height, swapWindow, 0);
 	{
 		io::FileInputStream in(m_options.levelFile.c_str());
 		hgr::SceneInputStream header(&in);
@@ -84,10 +102,10 @@ void LevelSession::loadScene() {
 	m_ctx->setTextureDir(m_options.textureDir());
 	m_resources = new hgr::DefaultResourceManager(m_ctx);
 	showLoadingScreen();
-	const Uint32 start = SDL_GetTicks();
+	const unsigned int start = m_app.platform->ticksMs();
 	m_scene = new hgr::Scene(m_ctx, m_options.levelFile.c_str(), m_resources, m_options.textureDir().c_str(), m_options.shaderDir().c_str(),
 	                         m_options.particleDir().c_str());
-	printf("level loaded in %u ms | textures: %d ok, %d failed | effects: %d ok, %d fallback\n", SDL_GetTicks() - start,
+	printf("Level: loaded in %u ms | textures: %d ok, %d failed | effects: %d ok, %d fallback\n", m_app.platform->ticksMs() - start,
 	       m_ctx->texturesLoaded, m_ctx->texturesFailed, m_ctx->effectsLoaded, m_ctx->effectsFallback);
 	loadLibraryObjects(m_scene, m_ctx, m_resources, m_options, m_libraryObjects);
 	applyFog(m_scene, m_ctx);
@@ -95,20 +113,45 @@ void LevelSession::loadScene() {
 	m_cameras = collectCameras(m_scene);
 	m_clearColor = backgroundColor(m_scene);
 	m_audio.reset(new Audio);
-	Config& cfg = Config::get();
 	if (!getenv("REDBOUND_NO_AUDIO") && !m_options.dataDir.empty()) m_audio->init(m_options.dataDir);
 	applyAudioSettings(*m_audio);
-	m_app.overlay->setAudio(m_audio.get());
 	m_ambient.load(m_scene, *m_audio);
 	if (m_options.menu || (m_options.fromMenu && m_options.play && m_options.levelFile.find("level01") != std::string::npos)) m_hud.startLogo();
 }
 
+void LevelSession::spawnParticles(const std::string& file, hgr::Node* at) {
+	try {
+		hgr::ParticleSystem* source = m_resources->getParticleSystem((m_options.particleDir() + file).c_str(), m_options.textureDir().c_str(),
+		                                                             m_options.shaderDir().c_str());
+		if (!source) return;
+		P(hgr::ParticleSystem) ps = new hgr::ParticleSystem(*source);
+		ps->setTransform(at->worldTransform());
+		ps->linkTo(m_scene);
+		m_particles.push_back(std::make_pair(ps, 8.f));
+	} catch (lang::Throwable& e) {
+		fprintf(stderr, "Particles: '%s': %s\n", file.c_str(), e.getMessage().format().c_str());
+	}
+}
+
+void LevelSession::pressure(float strength) {
+	if (!Config::get().flag("controls.vibration", true)) return;
+	const int ms = (int)std::max(30.f, std::min(250.f, 45.f * strength));
+	m_app.platform->vibrate(0.6f, ms);
+}
+
+void LevelSession::playSound(const std::string& file, bool loop) { m_audio->play(file, loop); }
+
+void LevelSession::stopSound(const std::string& file) { m_audio->stop(file); }
+
+void LevelSession::playSound(const std::string& file, float volume) { m_audio->play(file, false, volume); }
+
 void LevelSession::setupWorld() {
 	m_world.reset(new SceneWorld(m_scene));
 	if (m_options.menu) m_world->setVariable("attraction", 1.f);
-	for (const auto& v : m_options.variables) m_world->setVariable(v.first, v.second);
+	for (size_t i = 0; i < m_options.variables.size(); ++i) m_world->setVariable(m_options.variables[i].first, m_options.variables[i].second);
 	int collectables = 0;
-	for (LibraryObject& object : m_libraryObjects) {
+	for (size_t i = 0; i < m_libraryObjects.size(); ++i) {
+		LibraryObject& object = m_libraryObjects[i];
 		if (object.properties.find("a01") == std::string::npos) continue;
 		m_world->registerNode(object.marker, object.visual);
 		std::string props = object.properties;
@@ -120,23 +163,8 @@ void LevelSession::setupWorld() {
 		if (props.find("item=collectable") != std::string::npos) ++collectables;
 	}
 	m_hud.setCollectableTotal(collectables);
-	m_world->spawnParticles = [this](const std::string& file, hgr::Node* at) {
-		try {
-			hgr::ParticleSystem* source = m_resources->getParticleSystem((m_options.particleDir() + file).c_str(), m_options.textureDir().c_str(),
-			                                                             m_options.shaderDir().c_str());
-			if (!source) return;
-			P(hgr::ParticleSystem) ps = new hgr::ParticleSystem(*source);
-			ps->setTransform(at->worldTransform());
-			ps->linkTo(m_scene);
-			m_particles.push_back(std::make_pair(ps, 8.f));
-		} catch (lang::Throwable& e) {
-			fprintf(stderr, "particles '%s': %s\n", file.c_str(), e.getMessage().format().c_str());
-		}
-	};
-	m_world->playSound = [this](const std::string& file, bool loop) { m_audio->play(file, loop); };
-	m_world->stopSound = [this](const std::string& file) { m_audio->stop(file); };
-	m_world->onPressure = [](float strength) { Devices::instance().rumble(strength); };
-	printf("logic: %d triggers, %d warnings\n", (int)m_world->triggerCount(), (int)m_world->warnings().size());
+	m_world->setListener(this);
+	printf("Logic: %d triggers, %d warnings\n", (int)m_world->triggerCount(), (int)m_world->warnings().size());
 	for (size_t i = 0; i < m_world->warnings().size() && i < 10; ++i) printf("  warning: %s\n", m_world->warnings()[i].c_str());
 }
 
@@ -171,15 +199,16 @@ void LevelSession::setupPlayer() {
 	std::vector<P(hgr::Node)> children;
 	for (hgr::Node* c = ballScene->firstChild(); c; c = c->next(ballScene))
 		if (c->parent() == (hgr::Node*)ballScene) children.push_back(c);
-	for (auto& c : children) c->linkTo(m_ballRoot);
+	for (size_t i = 0; i < children.size(); ++i) children[i]->linkTo(m_ballRoot);
 	m_ballRoot->linkTo(m_scene);
 	m_player.reset(new BallController(m_scene, m_world.get()));
-	for (LibraryObject& object : m_libraryObjects) {
+	for (size_t i = 0; i < m_libraryObjects.size(); ++i) {
+		LibraryObject& object = m_libraryObjects[i];
 		const bool noShadow = object.properties.find("shadow=0") != std::string::npos;
 		std::vector<hgr::Node*> shadows;
 		for (hgr::Node* c = object.visual; c; c = c->next(object.visual))
 			if (c->classId() == hgr::Node::NODE_MESH && toLower(c->name().c_str()).find("shadow") != std::string::npos) shadows.push_back(c);
-		for (hgr::Node* s : shadows) m_player->addObjectShadow(s, object.visual, noShadow);
+		for (size_t s = 0; s < shadows.size(); ++s) m_player->addObjectShadow(shadows[s], object.visual, noShadow);
 		if (object.properties.find("a01") != std::string::npos) {
 			const size_t at = object.properties.find("radius=");
 			const float radius = at != std::string::npos ? (float)atof(object.properties.c_str() + at + 7) : 60.f;
@@ -198,20 +227,22 @@ void LevelSession::setupPlayer() {
 	m_ballScene = ballScene;
 	m_world->addAnimationSet(ballScene->transformAnimations());
 	if (hgr::UserPropertySet* props = ballScene->userProperties()) {
+		static const char* const eyeNames[] = { "T_bounce_lookat_eyes_anim01", "T_bounce_lookat_eyes_anim02" };
 		int eyeTriggers = 0;
-		for (const char* name : { "T_bounce_lookat_eyes_anim01", "T_bounce_lookat_eyes_anim02" }) {
+		for (int i = 0; i < 2; ++i) {
+			const char* name = eyeNames[i];
 			if (!props->containsKey(name) || m_world->triggerState(name) >= 0) continue;
 			m_world->addTrigger(name, props->get(name).c_str());
 			m_world->setTriggerEnabled(name, true);
 			m_world->activateTrigger(name);
 			++eyeTriggers;
 		}
-		if (eyeTriggers) printf("ball: %d eye animation triggers (blinking, eyebrows)\n", eyeTriggers);
+		if (eyeTriggers) printf("Ball: %d eye animation triggers (blinking, eyebrows)\n", eyeTriggers);
 	}
 	applyModelPose(ballScene);
 	m_player->setBallModel(m_ballRoot);
 	m_player->createShadow(m_ctx);
-	m_player->playSound = [this](const std::string& file, float volume) { m_audio->play(file, false, volume); };
+	m_player->setListener(this);
 	if (m_world->triggerState("T_butterflyanim") >= 0) m_world->activateTrigger("T_butterflyanim");
 	m_player->loadRails();
 	if (m_player->hasRails()) {
@@ -245,7 +276,8 @@ void LevelSession::setupCamera() {
 	m_camera->setFront(1.f);
 	m_camera->setBack(100000.f);
 	m_camera->linkTo(m_scene);
-	for (hgr::Camera* c : m_cameras) {
+	for (size_t i = 0; i < m_cameras.size(); ++i) {
+		hgr::Camera* c = m_cameras[i];
 		const std::string name = c->name().c_str();
 		if ((!m_options.cameraName.empty() && name == m_options.cameraName) || (m_options.cameraName.empty() && name.find("startcamera") != std::string::npos)) {
 			const math::float3x4 w = c->worldTransform();
@@ -257,178 +289,123 @@ void LevelSession::setupCamera() {
 	}
 }
 
-static std::string formatText(const char* fmt, const char* value) {
-	char buffer[256];
-	snprintf(buffer, sizeof(buffer), fmt, value);
-	return buffer;
-}
-
 void LevelSession::pauseForBackground() {
-	if (!m_audio->paused()) printf("app: in the background, game paused and audio muted\n");
+	if (!m_audio->paused()) printf("App: in the background, game paused and audio muted\n");
 	m_audio->setPaused(true);
-	if (m_hasUi && (m_options.menu || m_options.fromMenu) && m_player && !m_results && !m_menu.isOpen()) {
+	if (m_hasUi && (m_options.menu || m_options.fromMenu) && m_player.get() && !m_results && !m_menu.isOpen()) {
 		m_menu.open();
 		if (!m_ui->hasCapture()) m_needCapture = true;
 	}
 }
 
-bool LevelSession::handlePauseEvent(const SDL_Event& e) {
+bool LevelSession::handlePauseEvent(const InputEvent& e) {
 	if (!m_hasUi || !(m_options.menu || m_options.fromMenu) || m_menu.isOpen()) return false;
-	const bool clickPause = e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT &&
-	                        (!m_player || m_results || (e.button.x < m_app.width * 0.12f && e.button.y < m_app.height * 0.15f));
-	const bool keyPause = (e.type == SDL_KEYDOWN && (e.key.keysym.sym == SDLK_p || (m_results && e.key.keysym.sym == SDLK_RETURN))) ||
-	                      (e.type == SDL_CONTROLLERBUTTONDOWN &&
-	                       (e.cbutton.button == SDL_CONTROLLER_BUTTON_START || (m_results && e.cbutton.button == SDL_CONTROLLER_BUTTON_A)));
-	if (!clickPause && !keyPause) return false;
+	const bool touchPause = e.type == InputEvent::TOUCH_BEGIN &&
+	                        (!m_player.get() || m_results || (e.x < m_app.width * 0.12f && e.y < m_app.height * 0.15f));
+	const bool keyPause = e.type == InputEvent::KEY_PRESS && !e.repeat &&
+	                      (e.key == KEY_P || e.key == KEY_MENU || (m_results && e.key == KEY_SELECT));
+	if (!touchPause && !keyPause) return false;
 	m_menu.open();
 	if (!m_ui->hasCapture()) m_needCapture = true;
 	return true;
 }
 
-void LevelSession::handleMenuAction(MenuAction action) {
+void LevelSession::handleMenuAction(MenuAction::Type action) {
 	const std::string dir = m_options.levelDir();
 	switch (action) {
-	case MenuAction::Attraction: requestLevel({ "--menu", "--from-menu", dir + "level01.hgr" }); break;
-	case MenuAction::Level1: requestLevel({ "--play", "--from-menu", dir + "level01.hgr" }); break;
-	case MenuAction::Level2: requestLevel({ "--play", "--from-menu", dir + "level02.hgr" }); break;
+	case MenuAction::Attraction: requestLevel(levelArgs("--menu", dir + "level01.hgr")); break;
+	case MenuAction::Level1: requestLevel(levelArgs("--play", dir + "level01.hgr")); break;
+	case MenuAction::Level2: requestLevel(levelArgs("--play", dir + "level02.hgr")); break;
 	case MenuAction::ToggleVolume: m_audio->setMuted(!m_menu.volumeOn()); break;
-	case MenuAction::Minimize: SDL_MinimizeWindow(m_app.window); break;
+	case MenuAction::Minimize: m_app.platform->minimize(); break;
 	case MenuAction::Quit: m_result.quit = true; m_running = false; break;
 	default: break;
 	}
 }
 
-void LevelSession::handleDevKey(SDL_Keycode key) {
-	if (key == SDLK_TAB && !m_cameras.empty()) {
+void LevelSession::handleDevKey(Key key) {
+	if (key == KEY_TAB && !m_cameras.empty()) {
 		m_devCamera = m_devCamera + 1 >= (int)m_cameras.size() ? -1 : m_devCamera + 1;
-		printf("camera: %s\n", m_devCamera < 0 ? "free" : m_cameras[m_devCamera]->name().c_str());
-	} else if (key == SDLK_F3) {
+		printf("Camera: %s\n", m_devCamera < 0 ? "free" : m_cameras[m_devCamera]->name().c_str());
+	} else if (key == KEY_F3) {
 		m_helpersVisible = !m_helpersVisible;
-		for (hgr::Node* n : m_helpers) n->setEnabled(m_helpersVisible);
-	} else if (key == SDLK_F4) {
-		if (m_player) m_freeFly = !m_freeFly;
+		for (size_t i = 0; i < m_helpers.size(); ++i) m_helpers[i]->setEnabled(m_helpersVisible);
+	} else if (key == KEY_F4) {
+		if (m_player.get()) m_freeFly = !m_freeFly;
 		m_followGameCamera = !m_followGameCamera;
-	} else if (key == SDLK_F5) {
+	} else if (key == KEY_F5) {
 		m_water->enabled = !m_water->enabled;
-	} else if (key == SDLK_r && m_player) {
+	} else if (key == KEY_R && m_player.get()) {
 		m_player->spawn();
-	} else if (key == SDLK_F12) {
+	} else if (key == KEY_F12) {
 		char name[64];
-		snprintf(name, sizeof(name), "screenshot-%u.png", SDL_GetTicks());
-		if (m_ctx->saveScreenshot(name)) printf("saved %s\n", name);
+		snprintf(name, sizeof(name), "screenshot-%u.png", m_app.platform->ticksMs());
+		if (m_ctx->saveScreenshot(name)) printf("Screenshot: saved %s\n", name);
 	}
 }
 
 void LevelSession::handleEvents() {
-	SDL_Event e;
-	while (SDL_PollEvent(&e)) {
-		if (Devices::instance().handleEvent(e)) continue;
-		if (e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERBACKGROUND ||
-		    (e.type == SDL_WINDOWEVENT && (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST || e.window.event == SDL_WINDOWEVENT_MINIMIZED))) {
-			setMouseCapture(false);
+	std::vector<InputEvent> events;
+	m_app.platform->pollEvents(events);
+	for (size_t i = 0; i < events.size(); ++i) {
+		const InputEvent& e = events[i];
+		if (e.type == InputEvent::FOCUS_LOST) {
+			m_fingersDown.clear();
+			m_input.resetTouch();
 			pauseForBackground();
-		} else if (e.type == SDL_APP_DIDENTERFOREGROUND ||
-		           (e.type == SDL_WINDOWEVENT && (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED || e.window.event == SDL_WINDOWEVENT_RESTORED))) {
+			continue;
+		}
+		if (e.type == InputEvent::FOCUS_GAINED) {
 			if (m_audio->paused()) {
 				m_audio->setPaused(false);
-				printf("app: back in the foreground, audio resumed\n");
-			}
-		}
-		if (e.type == SDL_CONTROLLERDEVICEADDED) {
-			const char* name = SDL_GameControllerNameForIndex(e.cdevice.which);
-			m_app.overlay->notify(formatText(tr("notice.controller_connected"), name ? name : "?"), icon::gamepad);
-		} else if (e.type == SDL_CONTROLLERDEVICEREMOVED) {
-			m_app.overlay->notify(tr("notice.controller_disconnected"), icon::gamepad);
-		}
-		if (m_app.overlay->processEvent(e)) continue;
-		if (m_player && !m_menu.isOpen() && !m_results) m_input.handleTouch(e, m_app.width, m_app.height);
-		if (e.type == SDL_CONTROLLERAXISMOTION && e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX && m_menu.isOpen()) {
-			const float v = e.caxis.value / 32767.f;
-			SDL_Keycode key = 0;
-			if (m_stickNav == 0 && v > 0.6f) { key = SDLK_RIGHT; m_stickNav = 1; }
-			else if (m_stickNav == 0 && v < -0.6f) { key = SDLK_LEFT; m_stickNav = -1; }
-			else if (std::fabs(v) < 0.3f) m_stickNav = 0;
-			if (key) {
-				SDL_Event k;
-				memset(&k, 0, sizeof(k));
-				k.type = SDL_KEYDOWN;
-				k.key.keysym.sym = key;
-				SDL_PushEvent(&k);
+				printf("App: back in the foreground, audio resumed\n");
 			}
 			continue;
 		}
-		if (e.type == SDL_CONTROLLERBUTTONDOWN && m_menu.isOpen()) {
-			SDL_Keycode key = 0;
-			switch (e.cbutton.button) {
-			case SDL_CONTROLLER_BUTTON_DPAD_LEFT: key = SDLK_LEFT; break;
-			case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: key = SDLK_RIGHT; break;
-			case SDL_CONTROLLER_BUTTON_A: key = SDLK_RETURN; break;
-			case SDL_CONTROLLER_BUTTON_B: key = SDLK_p; break;
-			}
-			if (key) {
-				SDL_Event k;
-				memset(&k, 0, sizeof(k));
-				k.type = SDL_KEYDOWN;
-				k.key.keysym.sym = key;
-				SDL_PushEvent(&k);
-				continue;
-			}
+		if (e.type == InputEvent::QUIT) {
+			m_result.quit = true;
+			m_running = false;
+			continue;
 		}
+		if (e.type == InputEvent::RESIZE) {
+			const int w = (int)e.x, h = (int)e.y;
+			if (w > 0 && h > 0 && (w != m_app.width || h != m_app.height)) {
+				m_app.width = w;
+				m_app.height = h;
+				m_ctx->resize(w, h);
+			}
+			continue;
+		}
+		if (e.type == InputEvent::TOUCH_BEGIN) {
+			if (std::find(m_fingersDown.begin(), m_fingersDown.end(), e.finger) == m_fingersDown.end()) m_fingersDown.push_back(e.finger);
+		} else if (e.type == InputEvent::TOUCH_END) {
+			m_fingersDown.erase(std::remove(m_fingersDown.begin(), m_fingersDown.end(), e.finger), m_fingersDown.end());
+		}
+		if (m_player.get() && !m_menu.isOpen() && !m_results) m_input.handleTouch(e, m_app.width, m_app.height);
 		if (handlePauseEvent(e)) continue;
 		if (m_menu.isOpen() && m_hasUi) {
-			const bool pointer = e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN;
-			const bool key = e.type == SDL_KEYDOWN;
+			const bool pointer = e.type == InputEvent::TOUCH_MOVE || e.type == InputEvent::TOUCH_BEGIN;
+			const bool key = e.type == InputEvent::KEY_PRESS;
 			if (pointer || key) {
 				bool resumed = false;
-				const MenuAction action = m_menu.handleEvent(e, *m_ui, m_app.height, resumed);
+				const MenuAction::Type action = m_menu.handleEvent(e, *m_ui, m_app.height, resumed);
 				if (resumed) {
-					Devices::instance().requestRecalibration();
+					m_input.requestRecalibration();
 					if (!m_results) m_ui->clearCapture();
 				}
 				handleMenuAction(action);
-				if (pointer || (e.key.keysym.sym != SDLK_F12 && e.key.keysym.sym != SDLK_m)) continue;
+				if (pointer || e.key != KEY_F12) continue;
 			}
 		}
-		if (e.type == SDL_QUIT) {
-			m_result.quit = true;
-			m_running = false;
-		} else if (e.type == SDL_KEYDOWN) {
-			if (e.key.keysym.sym == SDLK_m) m_audio->setMuted(!m_audio->muted());
-			else if (m_options.dev) handleDevKey(e.key.keysym.sym);
-		} else if (e.type == SDL_MOUSEMOTION && e.motion.which != SDL_TOUCH_MOUSEID) {
-			if (m_mouseLook) {
-				if (m_player && !m_freeFly) m_input.addMouseOrbit((float)e.motion.xrel, (float)e.motion.yrel);
-				else {
-					m_yaw += e.motion.xrel * 0.004f;
-					m_pitch -= e.motion.yrel * 0.004f;
-				}
-			} else if (mouseCaptureAllowed()) {
-				m_mouseTravel += std::abs(e.motion.xrel) + std::abs(e.motion.yrel);
-				if (m_mouseTravel > 24) setMouseCapture(true);
-			}
-		}
+		if (e.type == InputEvent::KEY_PRESS && !e.repeat && m_options.dev) handleDevKey(e.key);
 	}
 }
 
-bool LevelSession::mouseCaptureAllowed() const {
-	const bool focused = (SDL_GetWindowFlags(m_app.window) & SDL_WINDOW_INPUT_FOCUS) != 0;
-	return focused && (m_freeFly || (m_player && !m_results && !m_menu.isOpen() && !m_app.overlay->open()));
-}
-
-void LevelSession::setMouseCapture(bool capture) {
-	if (capture == m_mouseLook) return;
-	m_mouseLook = capture;
-	m_mouseTravel = 0;
-	SDL_SetRelativeMouseMode(capture ? SDL_TRUE : SDL_FALSE);
-	m_input.setMouseCaptured(capture);
-}
-
 void LevelSession::updateWorld(float dt) {
-	const Uint8* k = SDL_GetKeyboardState(0);
-	const bool tap = (SDL_GetMouseState(0, 0) & SDL_BUTTON(SDL_BUTTON_LEFT)) || k[SDL_SCANCODE_SPACE] || k[SDL_SCANCODE_KP_5] ||
-	                 k[SDL_SCANCODE_KP_0] || m_input.anyJumpButton();
+	Platform& p = *m_app.platform;
+	const bool tap = !m_fingersDown.empty() || p.keyDown(KEY_SPACE) || p.keyDown(KEY_5) || p.keyDown(KEY_0) || p.keyDown(KEY_SELECT);
 	m_world->setKeyDown("lmouse", tap);
-	const bool arcadeOver = m_player && m_player->onRail() && m_world->levelCompleted();
+	const bool arcadeOver = m_player.get() && m_player->onRail() && m_world->levelCompleted();
 	if (!arcadeOver) m_world->update(dt);
 	if (!traceEnabled()) return;
 	std::string running;
@@ -445,8 +422,7 @@ void LevelSession::updatePlayer(float dt) {
 	const bool tilt = PlayerInput::touchScheme() == "accelerometer";
 	if (tilt != m_orientationLocked) {
 		m_orientationLocked = tilt;
-		androidSetOrientationLocked(tilt);
-		if (tilt) Devices::instance().requestRecalibration();
+		if (tilt) m_input.requestRecalibration();
 	}
 	m_player->setGuidedCamera(tilt);
 	m_player->setModernInput(cmd.modern, cmd.moveX, cmd.moveY, cmd.cameraYaw, cmd.cameraPitch, cmd.followPath, cmd.autoFollow);
@@ -459,27 +435,25 @@ void LevelSession::updatePlayer(float dt) {
 }
 
 void LevelSession::updateFreeCamera(float dt) {
-	const Uint8* k = SDL_GetKeyboardState(0);
-	if (k[SDL_SCANCODE_LEFT]) m_yaw -= 1.5f * dt;
-	if (k[SDL_SCANCODE_RIGHT]) m_yaw += 1.5f * dt;
-	if (k[SDL_SCANCODE_UP]) m_pitch += 1.2f * dt;
-	if (k[SDL_SCANCODE_DOWN]) m_pitch -= 1.2f * dt;
+	Platform& p = *m_app.platform;
+	if (p.keyDown(KEY_LEFT)) m_yaw -= 1.5f * dt;
+	if (p.keyDown(KEY_RIGHT)) m_yaw += 1.5f * dt;
+	if (p.keyDown(KEY_UP)) m_pitch += 1.2f * dt;
+	if (p.keyDown(KEY_DOWN)) m_pitch -= 1.2f * dt;
 	m_pitch = std::max(-1.5f, std::min(1.5f, m_pitch));
 	const math::float3 forward(sinf(m_yaw) * cosf(m_pitch), sinf(m_pitch), cosf(m_yaw) * cosf(m_pitch));
 	const math::float3 right(cosf(m_yaw), 0, -sinf(m_yaw));
-	const float speed = (k[SDL_SCANCODE_LSHIFT] ? 2000.f : 400.f) * dt;
-	if (k[SDL_SCANCODE_W]) m_position += forward * speed;
-	if (k[SDL_SCANCODE_S]) m_position -= forward * speed;
-	if (k[SDL_SCANCODE_D]) m_position += right * speed;
-	if (k[SDL_SCANCODE_A]) m_position -= right * speed;
-	if (k[SDL_SCANCODE_E]) m_position.y += speed;
-	if (k[SDL_SCANCODE_Q]) m_position.y -= speed;
+	const float speed = 400.f * dt;
+	if (p.keyDown(KEY_W)) m_position += forward * speed;
+	if (p.keyDown(KEY_S)) m_position -= forward * speed;
+	if (p.keyDown(KEY_D)) m_position += right * speed;
+	if (p.keyDown(KEY_A)) m_position -= right * speed;
 	m_camera->setPosition(m_position);
 	m_camera->lookAt(m_position + forward);
 }
 
 void LevelSession::spawnBoostParticles() {
-	if (!m_player || m_boostParticles.empty()) return;
+	if (!m_player.get() || m_boostParticles.empty()) return;
 	const bool boost = m_world->getVariable("boost") != 0.f;
 	if (boost && !m_boostWas) {
 		try {
@@ -494,7 +468,7 @@ void LevelSession::spawnBoostParticles() {
 				m_particles.push_back(std::make_pair(ps, 3.f));
 			}
 		} catch (lang::Throwable& e) {
-			fprintf(stderr, "particles '%s': %s\n", m_boostParticles.c_str(), e.getMessage().format().c_str());
+			fprintf(stderr, "Particles: '%s': %s\n", m_boostParticles.c_str(), e.getMessage().format().c_str());
 		}
 	}
 	m_boostWas = boost;
@@ -503,13 +477,12 @@ void LevelSession::spawnBoostParticles() {
 hgr::Camera* LevelSession::activeCamera() {
 	hgr::Camera* cam = m_devCamera < 0 ? (hgr::Camera*)m_camera : m_cameras[m_devCamera];
 	if (m_followGameCamera && !m_world->activeCamera().empty())
-		for (hgr::Camera* c : m_cameras)
-			if (m_world->activeCamera() == c->name().c_str()) cam = c;
-	if (m_player && !m_freeFly && (m_world->activeCamera().empty() || m_world->activeCamera() == "camera")) cam = m_camera;
-	if (m_player && cam == m_camera && m_world->hasVariable("fov")) {
-		static float baseFov = -1.f;
-		if (baseFov < 0.f) baseFov = m_camera->horizontalFov();
-		const float want = baseFov + m_world->getVariable("fov") * 3.14159265f / 180.f;
+		for (size_t i = 0; i < m_cameras.size(); ++i)
+			if (m_world->activeCamera() == m_cameras[i]->name().c_str()) cam = m_cameras[i];
+	if (m_player.get() && !m_freeFly && (m_world->activeCamera().empty() || m_world->activeCamera() == "camera")) cam = m_camera;
+	if (m_player.get() && cam == m_camera && m_world->hasVariable("fov")) {
+		if (m_baseFov < 0.f) m_baseFov = m_camera->horizontalFov();
+		const float want = m_baseFov + m_world->getVariable("fov") * 3.14159265f / 180.f;
 		if (std::fabs(m_camera->horizontalFov() - want) > 1e-3f) m_camera->setHorizontalFov(std::min(want, 2.6f));
 	}
 	return cam;
@@ -526,11 +499,11 @@ void LevelSession::update(float dt, float realDt) {
 		} else ++i;
 	}
 	math::float3 listener = m_camera->worldTransform().translation();
-	if (m_player) listener = math::float3(m_player->ball().position.x, m_player->ball().position.y, m_player->ball().position.z);
+	if (m_player.get()) listener = math::float3(m_player->ball().position.x, m_player->ball().position.y, m_player->ball().position.z);
 	m_ambient.update(m_scene, *m_audio, listener);
 	if (m_world->levelCompleted() && !m_results && m_hasUi) {
 		m_completeTimer += realDt;
-		const float wait = (m_player && m_player->onRail()) ? 0.f : 1.5f;
+		const float wait = (m_player.get() && m_player->onRail()) ? 0.f : 1.5f;
 		if (m_completeTimer >= wait) {
 			m_results = true;
 			m_hud.startResults();
@@ -539,7 +512,7 @@ void LevelSession::update(float dt, float realDt) {
 		}
 	}
 	updateWorld(dt);
-	if (m_player && !m_freeFly) updatePlayer(dt);
+	if (m_player.get() && !m_freeFly) updatePlayer(dt);
 	else updateFreeCamera(dt);
 	spawnBoostParticles();
 }
@@ -581,13 +554,10 @@ void LevelSession::render(float realDt, bool paused, bool liveBlur) {
 		m_hud.draw(ui, *m_world, m_player.get(), paused, m_results, m_menu.isOpen(), realDt);
 		m_hud.drawLogo(ui, paused, realDt);
 		if (Config::get().flag("graphics.show_fps", false)) {
+			// Phase 1: the number only (the "FPS" label was drawn by the ImGui overlay).
 			char fps[32];
 			snprintf(fps, sizeof(fps), "%d", (int)(m_fps + 0.5f));
-			const float labelPx = 17.f * ui.scale();
-			const float labelWidth = m_app.overlay->labelWidth("FPS", labelPx) / ui.scale();
-			const float right = ui.width() - 18.f, centerY = ui.height() - 22.f;
-			ui.drawString("FONT", fps, right - labelWidth - 6.f, centerY, 2, 1);
-			m_app.overlay->addLabel("FPS", right * ui.scale(), (centerY + 2.f) * ui.scale(), labelPx);
+			ui.drawString("FONT", fps, ui.width() - 18.f, ui.height() - 22.f, 2, 1);
 		}
 		m_menu.draw(ui);
 		ui.end();
@@ -602,42 +572,33 @@ SessionResult LevelSession::run() {
 		try {
 			setupPlayer();
 		} catch (lang::Throwable& e) {
-			fprintf(stderr, "could not load the ball: %s\n", e.getMessage().format().c_str());
+			fprintf(stderr, "Ball: could not load the ball: %s\n", e.getMessage().format().c_str());
 			m_player.reset();
 		}
 	}
 	m_water.reset(new WaterReflection(m_ctx, m_scene));
-	if (m_player) {
-		WaterReflection* water = m_water.get();
-		m_player->setWaterQuery([water](float x, float z, float& height) { return water->surfaceAt(x, z, height); });
+	if (m_player.get()) {
+		m_waterQuery.water = m_water.get();
+		m_player->setWaterQuery(&m_waterQuery);
 	}
 	setupCamera();
-	Devices::instance().openAll();
-	m_app.overlay->onQuit = [this]() {
-		m_result.quit = true;
-		m_running = false;
-	};
-	Uint32 last = SDL_GetTicks();
+	m_app.platform->setScreenSaverInhibited(true);
+	unsigned int last = m_app.platform->ticksMs();
 	while (m_running) {
 		handleEvents();
-		if (m_mouseLook && !mouseCaptureAllowed()) setMouseCapture(false);
+		if (!m_running) break;
+		// Hidden: no update, no drawing (Task 10 refines the background handling).
+		if (!m_app.platform->isActive()) {
+			last = m_app.platform->ticksMs();
+			continue;
+		}
 		switch (m_input.takeDeviceChange()) {
-		case PlayerInput::Device::Keyboard: m_app.overlay->notify(tr("notice.input_keyboard"), icon::keyboard); break;
-		case PlayerInput::Device::Mouse: m_app.overlay->notify(tr("notice.input_mouse"), icon::mouse); break;
-		case PlayerInput::Device::Controller: m_app.overlay->notify(tr("notice.input_controller"), icon::gamepad); break;
-		case PlayerInput::Device::Touch: m_app.overlay->notify(tr("notice.input_touch"), icon::hand); break;
-		case PlayerInput::Device::Tilt: m_app.overlay->notify(tr("notice.input_tilt"), icon::phone); break;
+		case PlayerInput::Device::Keyboard: printf("Input: keys\n"); break;
+		case PlayerInput::Device::Touch: printf("Input: touch\n"); break;
+		case PlayerInput::Device::Tilt: printf("Input: tilt\n"); break;
 		default: break;
 		}
-		if (!m_running) break;
-		int dw, dh;
-		SDL_GL_GetDrawableSize(m_app.window, &dw, &dh);
-		if (dw != m_app.width || dh != m_app.height) {
-			m_app.width = dw;
-			m_app.height = dh;
-			m_ctx->resize(dw, dh);
-		}
-		const Uint32 now = SDL_GetTicks();
+		const unsigned int now = m_app.platform->ticksMs();
 		const float realDt = std::min(0.1f, (now - last) / 1000.f);
 		m_fpsFrames++;
 		m_fpsTime += (now - last) / 1000.f;
@@ -647,7 +608,7 @@ SessionResult LevelSession::run() {
 			m_fpsTime = 0.f;
 		}
 		last = now;
-		const bool paused = (m_menu.isOpen() && m_player && !m_results) || m_app.overlay->open();
+		const bool paused = m_menu.isOpen() && m_player.get() && !m_results;
 		const bool liveBlur = (m_menu.isOpen() || m_results) && !paused;
 		if (liveBlur && m_hasUi) m_needCapture = true;
 		const float dt = paused ? 0.f : realDt;
@@ -656,24 +617,21 @@ SessionResult LevelSession::run() {
 		render(realDt, paused, liveBlur);
 		const int fpsLimit = (int)Config::get().num("graphics.fps_limit", 0.f);
 		if (fpsLimit > 0) {
-			const Uint32 frameMs = 1000 / (Uint32)fpsLimit, spent = SDL_GetTicks() - now;
-			if (spent < frameMs) SDL_Delay(frameMs - spent);
+			const unsigned int frameMs = 1000 / (unsigned int)fpsLimit, spent = m_app.platform->ticksMs() - now;
+			if (spent < frameMs) usleep((frameMs - spent) * 1000);
 		}
 		++m_frame;
 		if (!m_options.screenshot.empty() && m_frame >= (m_options.frames > 0 ? m_options.frames : 3)) {
-			printf(m_ctx->saveScreenshot(m_options.screenshot) ? "screenshot: %s\n" : "could not save %s\n", m_options.screenshot.c_str());
+			printf(m_ctx->saveScreenshot(m_options.screenshot) ? "Screenshot: %s\n" : "Screenshot: could not save %s\n", m_options.screenshot.c_str());
 			m_result.quit = true;
 			m_running = false;
 		} else if (m_options.frames > 0 && m_frame >= m_options.frames) {
 			m_result.quit = true;
 			m_running = false;
 		}
-		m_app.overlay->draw();
 		m_ctx->present();
 	}
-	setMouseCapture(false);
-	if (m_orientationLocked) androidSetOrientationLocked(false);
-	m_app.overlay->setAudio(0);
+	m_app.platform->setScreenSaverInhibited(false);
 	return m_result;
 }
 

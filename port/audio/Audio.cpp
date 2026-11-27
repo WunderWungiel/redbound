@@ -9,12 +9,16 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include <cmath>
+#include <QtCore/QMutexLocker>
 
 namespace redbound {
 
 static const int RATE = 44100;
 
-static std::string lower(std::string s) { for (char& c : s) c = (char)tolower((unsigned char)c); return s; }
+static std::string lower(std::string s) {
+	for (size_t i = 0; i < s.size(); ++i) s[i] = (char)tolower((unsigned char)s[i]);
+	return s;
+}
 
 static void indexDir(const std::string& dir, std::map<std::string, std::string>& out, int depth) {
 	if (depth > 6) return;
@@ -34,45 +38,27 @@ static void indexDir(const std::string& dir, std::map<std::string, std::string>&
 	closedir(d);
 }
 
-Audio::Audio() {}
+Audio::Audio()
+    : m_open(false), m_nextId(1), m_muted(false), m_musicMuted(false), m_soundsMuted(false), m_paused(false), m_master(1.f),
+      m_musicVolume(1.f), m_soundsVolume(1.f) {}
 
-Audio::~Audio() {
-	if (m_dev) SDL_CloseAudioDevice(m_dev);
-}
+Audio::~Audio() {}
 
 bool Audio::init(const std::string& dataRoot) {
 	indexDir(dataRoot, m_index, 0);
-	if (SDL_WasInit(SDL_INIT_AUDIO) == 0 && SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
-		fprintf(stderr, "audio: could not initialize SDL audio: %s\n", SDL_GetError());
-		return false;
-	}
-	SDL_AudioSpec want, have;
-	SDL_zero(want);
-	want.freq = RATE;
-	want.format = AUDIO_S16SYS;
-	want.channels = 2;
-	want.samples = 1024;
-	want.callback = &Audio::callback;
-	want.userdata = this;
-	m_dev = SDL_OpenAudioDevice(0, 0, &want, &have, 0);
-	if (!m_dev) {
-		fprintf(stderr, "audio: no device (%s); the game continues without sound\n", SDL_GetError());
-		return false;
-	}
-	SDL_PauseAudioDevice(m_dev, 0);
-	printf("audio: %d sound and music files indexed\n", (int)m_index.size());
-	return true;
+	printf("Audio: %d sound and music files indexed; no output device yet (Task 7), the game runs silent\n", (int)m_index.size());
+	return false;
 }
 
-std::shared_ptr<Audio::Clip> Audio::load(const std::string& name) {
+Audio::ClipPtr Audio::load(const std::string& name) {
 	const std::string key = lower(name.substr(name.find_last_of("/\\") == std::string::npos ? 0 : name.find_last_of("/\\") + 1));
-	auto c = m_cache.find(key);
+	std::map<std::string, ClipPtr>::iterator c = m_cache.find(key);
 	if (c != m_cache.end()) return c->second;
-	auto it = m_index.find(key);
+	std::map<std::string, std::string>::iterator it = m_index.find(key);
 	if (it == m_index.end()) {
-		fprintf(stderr, "audio: '%s' not found\n", name.c_str());
-		m_cache[key] = nullptr;
-		return nullptr;
+		fprintf(stderr, "Audio: '%s' not found\n", name.c_str());
+		m_cache[key] = ClipPtr();
+		return ClipPtr();
 	}
 	unsigned int channels = 0, rate = 0;
 	drwav_uint64 frames = 0;
@@ -89,11 +75,11 @@ std::shared_ptr<Audio::Clip> Audio::load(const std::string& name) {
 		pcm = drwav_open_file_and_read_pcm_frames_s16(it->second.c_str(), &channels, &rate, &frames, 0);
 	}
 	if (!pcm || !channels || !rate) {
-		fprintf(stderr, "audio: could not decode '%s'\n", it->second.c_str());
-		m_cache[key] = nullptr;
-		return nullptr;
+		fprintf(stderr, "Audio: could not decode '%s'\n", it->second.c_str());
+		m_cache[key] = ClipPtr();
+		return ClipPtr();
 	}
-	auto clip = std::make_shared<Clip>();
+	ClipPtr clip(new Clip);
 	const double step = (double)rate / RATE;
 	const size_t outFrames = (size_t)((double)frames / step);
 	clip->samples.resize(outFrames * 2);
@@ -114,10 +100,10 @@ std::shared_ptr<Audio::Clip> Audio::load(const std::string& name) {
 }
 
 int Audio::play(const std::string& name, bool loop, float volume) {
-	if (!m_dev) return -1;
-	std::shared_ptr<Clip> clip = load(name);
+	if (!m_open) return -1;
+	ClipPtr clip = load(name);
 	if (!clip || clip->samples.empty()) return -1;
-	std::lock_guard<std::mutex> lk(m_mutex);
+	QMutexLocker lk(&m_mutex);
 	Voice v;
 	v.clip = clip;
 	v.name = lower(name);
@@ -130,34 +116,45 @@ int Audio::play(const std::string& name, bool loop, float volume) {
 	return v.id;
 }
 
+// Caller holds m_mutex.
+void Audio::removeVoices(bool musicOnly, bool effectsNamed, const std::string& name, int id) {
+	for (size_t i = 0; i < m_voices.size();) {
+		const Voice& v = m_voices[i];
+		const bool drop = musicOnly ? v.music : effectsNamed ? (!v.music && v.name == name) : v.id == id;
+		if (drop) m_voices.erase(m_voices.begin() + i);
+		else ++i;
+	}
+}
+
 void Audio::stop(const std::string& name) {
-	const std::string n = lower(name);
-	std::lock_guard<std::mutex> lk(m_mutex);
-	m_voices.erase(std::remove_if(m_voices.begin(), m_voices.end(), [&](const Voice& v) { return !v.music && v.name == n; }), m_voices.end());
+	QMutexLocker lk(&m_mutex);
+	removeVoices(false, true, lower(name), 0);
 }
 
 void Audio::stopVoice(int id) {
-	std::lock_guard<std::mutex> lk(m_mutex);
-	m_voices.erase(std::remove_if(m_voices.begin(), m_voices.end(), [&](const Voice& v) { return v.id == id; }), m_voices.end());
+	QMutexLocker lk(&m_mutex);
+	removeVoices(false, false, std::string(), id);
 }
 
 bool Audio::isPlaying(int id) const {
-	std::lock_guard<std::mutex> lk(m_mutex);
-	for (const Voice& v : m_voices) if (v.id == id) return true;
+	QMutexLocker lk(&m_mutex);
+	for (size_t i = 0; i < m_voices.size(); ++i)
+		if (m_voices[i].id == id) return true;
 	return false;
 }
 
 void Audio::setVoiceVolume(int id, float volume) {
-	std::lock_guard<std::mutex> lk(m_mutex);
-	for (Voice& v : m_voices) if (v.id == id) v.volume = volume;
+	QMutexLocker lk(&m_mutex);
+	for (size_t i = 0; i < m_voices.size(); ++i)
+		if (m_voices[i].id == id) m_voices[i].volume = volume;
 }
 
 void Audio::playMusic(const std::string& name, float volume) {
-	if (!m_dev) return;
-	std::shared_ptr<Clip> clip = load(name);
+	if (!m_open) return;
+	ClipPtr clip = load(name);
 	if (!clip || clip->samples.empty()) return;
-	std::lock_guard<std::mutex> lk(m_mutex);
-	m_voices.erase(std::remove_if(m_voices.begin(), m_voices.end(), [](const Voice& v) { return v.music; }), m_voices.end());
+	QMutexLocker lk(&m_mutex);
+	removeVoices(true, false, std::string(), 0);
 	Voice v;
 	v.clip = clip;
 	v.name = lower(name);
@@ -170,12 +167,8 @@ void Audio::playMusic(const std::string& name, float volume) {
 }
 
 void Audio::stopMusic() {
-	std::lock_guard<std::mutex> lk(m_mutex);
-	m_voices.erase(std::remove_if(m_voices.begin(), m_voices.end(), [](const Voice& v) { return v.music; }), m_voices.end());
-}
-
-void Audio::callback(void* user, Uint8* stream, int len) {
-	static_cast<Audio*>(user)->mix(reinterpret_cast<int16_t*>(stream), len / 4);
+	QMutexLocker lk(&m_mutex);
+	removeVoices(true, false, std::string(), 0);
 }
 
 void Audio::mix(int16_t* out, int frames) {
@@ -184,11 +177,12 @@ void Audio::mix(int16_t* out, int frames) {
 		return;
 	}
 	std::vector<float> acc((size_t)frames * 2, 0.f);
-	const float musicGain = m_musicMuted ? 0.f : m_musicVolume.load();
-	const float soundsGain = m_soundsMuted ? 0.f : m_soundsVolume.load();
+	const float musicGain = m_musicMuted ? 0.f : m_musicVolume;
+	const float soundsGain = m_soundsMuted ? 0.f : m_soundsVolume;
 	{
-		std::lock_guard<std::mutex> lk(m_mutex);
-		for (Voice& v : m_voices) {
+		QMutexLocker lk(&m_mutex);
+		for (size_t n = 0; n < m_voices.size(); ++n) {
+			Voice& v = m_voices[n];
 			const float gain = v.volume * (v.music ? musicGain : soundsGain);
 			const std::vector<int16_t>& s = v.clip->samples;
 			const size_t total = s.size() / 2;
@@ -202,11 +196,12 @@ void Audio::mix(int16_t* out, int frames) {
 				++v.pos;
 			}
 		}
-		m_voices.erase(std::remove_if(m_voices.begin(), m_voices.end(),
-		                              [](const Voice& v) { return !v.loop && v.pos >= v.clip->samples.size() / 2; }),
-		               m_voices.end());
+		for (size_t n = 0; n < m_voices.size();) {
+			if (!m_voices[n].loop && m_voices[n].pos >= m_voices[n].clip->samples.size() / 2) m_voices.erase(m_voices.begin() + n);
+			else ++n;
+		}
 	}
-	const float master = m_muted ? 0.f : m_master.load();
+	const float master = m_muted ? 0.f : m_master;
 	for (int i = 0; i < frames * 2; ++i) {
 		float x = acc[i] * master;
 		if (x > 32767.f || x < -32768.f) x = 32767.f * std::tanh(x / 32767.f);

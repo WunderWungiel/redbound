@@ -1,15 +1,14 @@
 #pragma once
-#include <SDL.h>
 
 namespace redbound {
 
-class Overlay;
+class Platform;
 
 struct AppContext {
-	SDL_Window* window = 0;
-	int width = 800;
-	int height = 480;
-	Overlay* overlay = 0;
+	AppContext(Platform* p, int w, int h) : platform(p), width(w), height(h) {}
+	Platform* platform;
+	int width;
+	int height;
 };
 
 }

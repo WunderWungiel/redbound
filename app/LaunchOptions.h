@@ -11,14 +11,16 @@ struct LaunchOptions {
 	std::string cameraName;
 	std::string screenshot;
 	std::string importDeb;
-	int frames = 0;
-	int width = 800;
-	int height = 480;
-	bool play = false;
-	bool menu = false;
-	bool fromMenu = false;
-	bool dev = false;
-	std::vector<std::pair<std::string, float>> variables;
+	int frames;
+	int width;
+	int height;
+	bool play;
+	bool menu;
+	bool fromMenu;
+	bool dev;
+	std::vector<std::pair<std::string, float> > variables;
+
+	LaunchOptions() : frames(0), width(800), height(480), play(false), menu(false), fromMenu(false), dev(false) {}
 
 	void parse(const std::vector<std::string>& args);
 	void clearLevel();

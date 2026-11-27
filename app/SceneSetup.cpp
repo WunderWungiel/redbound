@@ -47,10 +47,10 @@ std::vector<hgr::Node*> hideHelperNodes(hgr::Scene* scene) {
 		if (!n->isVisualNode()) continue;
 		if (!hasMaterial(n) || isCollisionOnly(props, n)) helpers.push_back(n);
 	}
-	for (hgr::Node* n : helpers) n->setEnabled(false);
+	for (size_t i = 0; i < helpers.size(); ++i) helpers[i]->setEnabled(false);
 	printf("hidden collision/trigger meshes: %d\n", (int)helpers.size());
 	if (traceEnabled())
-		for (hgr::Node* n : helpers) printf("[trace] hidden '%s'\n", n->name().c_str());
+		for (size_t i = 0; i < helpers.size(); ++i) printf("[trace] hidden '%s'\n", helpers[i]->name().c_str());
 	return helpers;
 }
 
@@ -61,7 +61,7 @@ static std::string lineValue(const std::string& text, const std::string& key) {
 	const size_t start = at + key.size() + 1;
 	const size_t end = text.find('\n', start);
 	std::string v = text.substr(start, end == std::string::npos ? std::string::npos : end - start);
-	while (!v.empty() && (v.back() == '\r' || v.back() == ' ')) v.pop_back();
+	while (!v.empty() && (v[v.size() - 1] == '\r' || v[v.size() - 1] == ' ')) v.erase(v.size() - 1);
 	return v;
 }
 
@@ -85,9 +85,9 @@ static void moveShadowsInto(hgr::Scene* model, hgr::Node* named) {
 		if (!inside) shadows.push_back(c);
 	}
 	const math::float3x4 namedInverse = named->worldTransform().inverse();
-	for (hgr::Node* s : shadows) {
-		P(hgr::Node) keep = s;
-		const math::float3x4 relative = namedInverse * s->worldTransform();
+	for (size_t i = 0; i < shadows.size(); ++i) {
+		P(hgr::Node) keep = shadows[i];
+		const math::float3x4 relative = namedInverse * keep->worldTransform();
 		keep->unlink();
 		keep->setTransform(relative);
 		keep->linkTo(named);
@@ -98,14 +98,15 @@ int loadLibraryObjects(hgr::Scene* scene, gr::Context* ctx, hgr::ResourceManager
                        std::vector<LibraryObject>& objects) {
 	hgr::UserPropertySet* props = scene->userProperties();
 	if (!props || options.dataDir.empty()) return 0;
-	std::vector<std::pair<std::string, std::string>> requests;
+	std::vector<std::pair<std::string, std::string> > requests;
 	for (lang::HashtableIterator<lang::String, lang::String> it = props->begin(); it != props->end(); ++it) {
 		const std::string load = lineValue(it.value().c_str(), "load");
 		if (!load.empty()) requests.push_back(std::make_pair(std::string(it.key().c_str()), load));
 	}
 	const std::string modelDir = options.dataDir + "/resources/models/";
 	int loaded = 0;
-	for (const auto& request : requests) {
+	for (size_t r = 0; r < requests.size(); ++r) {
+		const std::pair<std::string, std::string>& request = requests[r];
 		hgr::Node* marker = scene->findNodeByName(request.first.c_str());
 		if (!marker || !isDirectory(modelDir)) continue;
 		std::string file = request.second, nodeName;
@@ -151,7 +152,7 @@ int loadLibraryObjects(hgr::Scene* scene, gr::Context* ctx, hgr::ResourceManager
 				std::vector<P(hgr::Node)> children;
 				for (hgr::Node* c = model->firstChild(); c; c = c->next(model))
 					if (c->parent() == (hgr::Node*)model) children.push_back(c);
-				for (auto& c : children) c->linkTo(marker);
+				for (size_t c = 0; c < children.size(); ++c) children[c]->linkTo(marker);
 			}
 			++loaded;
 		} catch (lang::Throwable& e) {
@@ -160,7 +161,7 @@ int loadLibraryObjects(hgr::Scene* scene, gr::Context* ctx, hgr::ResourceManager
 	}
 	printf("library objects: %d of %d loaded\n", loaded, (int)requests.size());
 	if (traceEnabled())
-		for (const auto& request : requests) printf("[trace] library object %s -> %s\n", request.first.c_str(), request.second.c_str());
+		for (size_t r = 0; r < requests.size(); ++r) printf("[trace] library object %s -> %s\n", requests[r].first.c_str(), requests[r].second.c_str());
 	return loaded;
 }
 
