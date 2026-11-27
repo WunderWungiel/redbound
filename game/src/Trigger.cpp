@@ -13,9 +13,22 @@ static std::string trim(const std::string& s) {
 	return s.substr(a, s.find_last_not_of(" \t\r\n") - a + 1);
 }
 
-Trigger::Trigger(const std::string& name) : m_name(name), m_state(ENABLED) {}
+Trigger::Trigger(const std::string& name)
+	: m_disableAfterRun(false), m_enableAfterRun(false), m_name(name), m_state(ENABLED), m_index(0), m_exitIndex(0),
+	  m_executeType(1), m_finalizeOnKeyPress(false) {}
 
-void Trigger::parseList(char prefix, std::vector<std::unique_ptr<Action>>& out, std::vector<std::string>& warnings) {
+Trigger::~Trigger() {
+	clearActions(m_actions);
+	clearActions(m_exitActions);
+	clearActions(m_parallel);
+}
+
+void Trigger::clearActions(std::vector<Action*>& list) {
+	for (size_t i = 0; i < list.size(); ++i) delete list[i];
+	list.clear();
+}
+
+void Trigger::parseList(char prefix, std::vector<Action*>& out, std::vector<std::string>& warnings) {
 	for (int i = 1; i < 1000; ++i) {
 		char key[8];
 		snprintf(key, sizeof(key), i < 100 ? "%c%02d" : "%c%03d", prefix, i);
@@ -32,12 +45,13 @@ void Trigger::parseList(char prefix, std::vector<std::unique_ptr<Action>>& out, 
 		ActionArgs a;
 		a.args.assign(parts.begin() + 1, parts.end());
 		a.listSize = (int)out.size();
-		std::unique_ptr<Action> act = ActionRegistry::instance().create(parts[0], a);
-		if (!act) {
+		std::auto_ptr<Action> act = ActionRegistry::instance().create(parts[0], a);
+		if (!act.get()) {
 			warnings.push_back(m_name + "." + key + ": unknown action '" + parts[0] + "' (using nop)");
 			act = ActionRegistry::instance().create("nop", a);
 		}
-		out.push_back(std::move(act));
+		out.push_back(act.get());
+		act.release();
 	}
 }
 
@@ -58,8 +72,8 @@ std::vector<std::string> Trigger::parse(const std::string& properties) {
 		const std::string v = m_props["finalizeonkeypress"];
 		m_finalizeOnKeyPress = v == "1" || v == "true" || v == "TRUE";
 	}
-	m_actions.clear();
-	m_exitActions.clear();
+	clearActions(m_actions);
+	clearActions(m_exitActions);
 	parseList('a', m_actions, warnings);
 	parseList('e', m_exitActions, warnings);
 	if (m_state == RUNNING) setState(RUNNING);
@@ -93,7 +107,7 @@ void Trigger::update(World& world, float dt) {
 
 	if (m_state != DISABLED) {
 		for (size_t i = 0; i < m_parallel.size();) {
-			if (m_parallel[i]->update(ctx)) m_parallel.erase(m_parallel.begin() + i);
+			if (m_parallel[i]->update(ctx)) { delete m_parallel[i]; m_parallel.erase(m_parallel.begin() + i); }
 			else ++i;
 		}
 	}

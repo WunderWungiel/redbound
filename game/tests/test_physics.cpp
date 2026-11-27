@@ -1,6 +1,8 @@
 #include "redbound/Physics.h"
 #include <cstdio>
 #include <cmath>
+#include <algorithm>
+#include <vector>
 
 using namespace redbound;
 static int g_failed = 0, g_checks = 0;
@@ -155,7 +157,7 @@ int main() {
 		BallInput go; go.move = Vec3(1, 0, 0);
 		for (int i = 0; i < 90; ++i) {
 			b.update(1.f / 60, go, w);
-			for (int o : b.touched) if (w.mesh(o).name == "sensor") sensed = true;
+			for (size_t k = 0; k < b.touched.size(); ++k) if (w.mesh(b.touched[k]).name == "sensor") sensed = true;
 		}
 		CHECK(b.position.x > 330.f);
 		CHECK(sensed);
@@ -166,7 +168,8 @@ int main() {
 		std::vector<Contact> c;
 		w.sphereContacts(Vec3(0, 0, 0), 1e10f, c);
 		CHECK(c.empty());
-		w.sphereContacts(Vec3(NAN, 0, 0), 30.f, c);
+		const float zero = 0.f;
+		w.sphereContacts(Vec3(zero / zero, 0, 0), 30.f, c);
 		CHECK(c.empty());
 		Ball b; b.params.radius = 1e10f; b.reset(Vec3(0, 100, 0));
 		b.update(1.f / 60, BallInput(), w);

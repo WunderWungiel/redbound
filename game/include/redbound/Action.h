@@ -1,5 +1,4 @@
 #pragma once
-#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -18,7 +17,7 @@ struct ActionContext {
 
 class Action {
 public:
-	virtual ~Action() = default;
+	virtual ~Action() {}
 	virtual bool update(ActionContext& ctx) = 0;
 	virtual void reset() {}
 	const std::string& name() const { return m_name; }
@@ -30,22 +29,32 @@ private:
 
 struct ActionArgs {
 	std::vector<std::string> args;
-	int listSize = 0;
+	int listSize;
+	ActionArgs() : listSize(0) {}
 };
 
-using ActionFactory = std::function<std::unique_ptr<Action>(const ActionArgs&)>;
+// Creates one kind of action from its arguments. The returned action is owned by the caller.
+class ActionFactory {
+public:
+	virtual ~ActionFactory() {}
+	virtual Action* create(const ActionArgs& a) const = 0;
+};
 
 class ActionRegistry {
 public:
 	static ActionRegistry& instance();
-	void add(const std::string& name, ActionFactory f) { m_factories[name] = std::move(f); }
+	~ActionRegistry();
+	// Takes ownership of f; replaces (and deletes) any factory already registered under name.
+	void add(const std::string& name, ActionFactory* f);
 	bool has(const std::string& name) const { return m_factories.count(name) != 0; }
-	std::unique_ptr<Action> create(const std::string& name, const ActionArgs& a) const;
+	std::auto_ptr<Action> create(const std::string& name, const ActionArgs& a) const;
 	static const std::vector<std::string>& originalNames();
 
 private:
 	ActionRegistry();
-	std::map<std::string, ActionFactory> m_factories;
+	ActionRegistry(const ActionRegistry&);
+	ActionRegistry& operator=(const ActionRegistry&);
+	std::map<std::string, ActionFactory*> m_factories;
 };
 
 }

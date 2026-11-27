@@ -1,5 +1,6 @@
 #pragma once
 #include "redbound/Physics.h"
+#include <utility>
 #include <vector>
 
 namespace redbound {
@@ -8,8 +9,9 @@ struct RailSample {
 	Vec3 pos;
 	Vec3 forward;
 	Vec3 up;
-	float s = 0.f;
-	float distance = 0.f;
+	float s;
+	float distance;
+	RailSample() : s(0.f), distance(0.f) {}
 };
 
 class RailTrack {
@@ -21,7 +23,7 @@ public:
 	RailSample closestNear(const Vec3& p, float sHint, float back, float ahead) const;
 	RailSample at(float s) const;
 
-	static std::vector<Vec3> chain(const std::vector<std::pair<Vec3, Vec3>>& segments, std::vector<size_t>* breaks = 0);
+	static std::vector<Vec3> chain(const std::vector<std::pair<Vec3, Vec3> >& segments, std::vector<size_t>* breaks = 0);
 	void setBreaks(const std::vector<size_t>& b);
 
 private:

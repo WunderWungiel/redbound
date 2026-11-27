@@ -1,7 +1,6 @@
 #pragma once
 #include "Action.h"
 #include <map>
-#include <memory>
 #include <string>
 #include <vector>
 
@@ -14,6 +13,7 @@ public:
 	enum State { DISABLED = 0, ENABLED = 1, RUNNING = 2, EXITING = 3 };
 
 	explicit Trigger(const std::string& name = std::string());
+	~Trigger();
 
 	std::vector<std::string> parse(const std::string& properties);
 
@@ -35,16 +35,20 @@ public:
 	int executeType() const { return m_executeType; }
 
 private:
-	bool m_disableAfterRun = false, m_enableAfterRun = false;
+	bool m_disableAfterRun, m_enableAfterRun;
 	std::string m_name;
 	std::map<std::string, std::string> m_props;
-	std::vector<std::unique_ptr<Action>> m_actions, m_exitActions, m_parallel;
-	State m_state = DISABLED;
-	int m_index = 0, m_exitIndex = 0;
-	int m_executeType = 1;
-	bool m_finalizeOnKeyPress = false;
+	// The trigger owns these actions (deleted by clearActions and the destructor).
+	std::vector<Action*> m_actions, m_exitActions, m_parallel;
+	State m_state;
+	int m_index, m_exitIndex;
+	int m_executeType;
+	bool m_finalizeOnKeyPress;
 
-	void parseList(char prefix, std::vector<std::unique_ptr<Action>>& out, std::vector<std::string>& warnings);
+	Trigger(const Trigger&);
+	Trigger& operator=(const Trigger&);
+	void parseList(char prefix, std::vector<Action*>& out, std::vector<std::string>& warnings);
+	static void clearActions(std::vector<Action*>& list);
 };
 
 }

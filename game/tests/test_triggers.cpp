@@ -1,5 +1,6 @@
 #include "redbound/Trigger.h"
 #include "redbound/World.h"
+#include "../src/Random.h"
 #include <cstdio>
 #include <map>
 #include <set>
@@ -19,32 +20,33 @@ struct MockWorld : World {
 	std::map<std::string, float> vars, persistent;
 	std::vector<std::string> log;
 	std::set<std::string> keys;
-	float getVariable(const std::string& n) const override { std::map<std::string, float>::const_iterator i = vars.find(n); return i == vars.end() ? 0.f : i->second; }
-	void setVariable(const std::string& n, float v) override { vars[n] = v; }
-	void setPersistentVariable(const std::string& n, float v) override { persistent[n] = v; }
-	void setTriggerEnabled(const std::string& t, bool e) override {
+	float getVariable(const std::string& n) const { std::map<std::string, float>::const_iterator i = vars.find(n); return i == vars.end() ? 0.f : i->second; }
+	void setVariable(const std::string& n, float v) { vars[n] = v; }
+	void setPersistentVariable(const std::string& n, float v) { persistent[n] = v; }
+	void setTriggerEnabled(const std::string& t, bool e) {
 		log.push_back((e ? "enable " : "disable ") + t);
 		if (g_selfTrigger && g_selfTrigger->name() == t) g_selfTrigger->finishThenSet(e ? Trigger::ENABLED : Trigger::DISABLED);
 		if (g_otherTrigger && g_otherTrigger->name() == t) g_otherTrigger->setState(e ? Trigger::ENABLED : Trigger::DISABLED);
 	}
-	void activateTrigger(const std::string& t) override { log.push_back("activate " + t); }
-	void link(const std::string& p, const std::vector<std::string>& n) override { std::string s = "link " + p; for (auto& x : n) s += " " + x; log.push_back(s); }
-	void unlink(const std::vector<std::string>& n) override { std::string s = "unlink"; for (auto& x : n) s += " " + x; log.push_back(s); }
-	bool isKeyDown(const std::string& k) const override { return keys.count(k) != 0; }
+	void activateTrigger(const std::string& t) { log.push_back("activate " + t); }
+	void link(const std::string& p, const std::vector<std::string>& n) { std::string s = "link " + p; for (size_t i = 0; i < n.size(); ++i) s += " " + n[i]; log.push_back(s); }
+	void unlink(const std::vector<std::string>& n) { std::string s = "unlink"; for (size_t i = 0; i < n.size(); ++i) s += " " + n[i]; log.push_back(s); }
+	bool isKeyDown(const std::string& k) const { return keys.count(k) != 0; }
 	std::map<int, int> anims;
-	int playAnimation(const std::string& node, const std::string&, float, float, bool) override {
+	int playAnimation(const std::string& node, const std::string&, float, float, bool) {
 		const int id = (int)anims.size(); anims[id] = 3; log.push_back("anim " + node); return id;
 	}
-	bool animationDone(int id) const override { std::map<int, int>::const_iterator i = anims.find(id); return i == anims.end() || i->second <= 0; }
-	void tick() { for (auto& a : anims) if (a.second > 0) --a.second; }
-	float fade = 0.f;
-	int startTransform(TransformKind k, const std::string& o, const std::string&, float, float, float, float) override {
+	bool animationDone(int id) const { std::map<int, int>::const_iterator i = anims.find(id); return i == anims.end() || i->second <= 0; }
+	void tick() { for (std::map<int, int>::iterator a = anims.begin(); a != anims.end(); ++a) if (a->second > 0) --a->second; }
+	float fade;
+	MockWorld() : fade(0.f) {}
+	int startTransform(TransformKind k, const std::string& o, const std::string&, float, float, float, float) {
 		log.push_back(std::string(k == UV ? "uv " : k == ROTATE ? "rot " : "move ") + o); return 100;
 	}
-	bool transformDone(int) const override { return true; }
-	void setFade(float a, int) override { fade = a; }
-	bool genericAction(const std::string& name, const std::vector<std::string>& args) override {
-		std::string s = "generic " + name; for (auto& x : args) s += " " + x; log.push_back(s); return true;
+	bool transformDone(int) const { return true; }
+	void setFade(float a, int) { fade = a; }
+	bool genericAction(const std::string& name, const std::vector<std::string>& args) {
+		std::string s = "generic " + name; for (size_t i = 0; i < args.size(); ++i) s += " " + args[i]; log.push_back(s); return true;
 	}
 };
 
@@ -209,10 +211,34 @@ static void testTimer() {
 static void testOriginalTable() {
 	printf("table of the 88 original actions\n");
 	CHECK(ActionRegistry::originalNames().size() == 88);
-	for (const std::string& n : ActionRegistry::originalNames()) CHECK(ActionRegistry::instance().has(n));
+	const std::vector<std::string>& names = ActionRegistry::originalNames();
+	for (size_t i = 0; i < names.size(); ++i) CHECK(ActionRegistry::instance().has(names[i]));
+}
+
+static void testRandom() {
+	printf("C++03 random engine gives the std::mt19937 sequence\n");
+	Mt19937 r;
+	CHECK(r() == 3499211612ul);
+	for (int i = 2; i < 10000; ++i) r();
+	CHECK(r() == 4123659995ul);  // value required by the C++11 standard
+	Mt19937 a, b;
+	// volatile: 32-bit x87 would otherwise compare the unrounded extended-precision value.
+	volatile float first = uniformReal(a, 0.f, 1.f);
+	CHECK(first == 3499211520.f / 4294967296.f);
+	CHECK(uniformIndex(b, 3) == 2);  // (3499211612 * 3) >> 32
+	Mt19937 c(12345u);
+	bool inRange = true;
+	for (int i = 0; i < 1000; ++i) {
+		const float f = uniformReal(c, 0.5f, 2.f);
+		if (f < 0.5f || f >= 2.f) inRange = false;
+		if (uniformIndex(c, 7) >= 7) inRange = false;
+		if (uniformIndex(c, 1) != 0) inRange = false;
+	}
+	CHECK(inRange);
 }
 
 int main() {
+	testRandom();
 	testConditionalSkip();
 	testDelay();
 	testRandomDelay();

@@ -6,7 +6,7 @@ namespace redbound {
 
 class World {
 public:
-	virtual ~World() = default;
+	virtual ~World() {}
 
 	virtual float getVariable(const std::string& name) const = 0;
 	virtual void setVariable(const std::string& name, float value) = 0;

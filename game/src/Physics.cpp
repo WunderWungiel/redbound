@@ -1,7 +1,13 @@
 #include "redbound/Physics.h"
 #include <algorithm>
+#include <cfloat>
 
 namespace redbound {
+
+static float min3(float a, float b, float c) { return std::min(std::min(a, b), c); }
+static float max3(float a, float b, float c) { return std::max(std::max(a, b), c); }
+// std::isfinite is C++11; NaN fails both comparisons, infinities fail one.
+static bool isFinite(float v) { return v >= -FLT_MAX && v <= FLT_MAX; }
 
 void CollisionWorld::addTriangle(int owner, const Vec3& a, const Vec3& b, const Vec3& c) {
 	CollisionTriangle t;
@@ -10,9 +16,9 @@ void CollisionWorld::addTriangle(int owner, const Vec3& a, const Vec3& b, const 
 	if (t.n.length() < 0.5f) return;
 	const int idx = (int)m_tris.size();
 	m_tris.push_back(t);
-	const int x0 = cellOf(std::min({ a.x, b.x, c.x })), x1 = cellOf(std::max({ a.x, b.x, c.x }));
-	const int y0 = cellOf(std::min({ a.y, b.y, c.y })), y1 = cellOf(std::max({ a.y, b.y, c.y }));
-	const int z0 = cellOf(std::min({ a.z, b.z, c.z })), z1 = cellOf(std::max({ a.z, b.z, c.z }));
+	const int x0 = cellOf(min3(a.x, b.x, c.x)), x1 = cellOf(max3(a.x, b.x, c.x));
+	const int y0 = cellOf(min3(a.y, b.y, c.y)), y1 = cellOf(max3(a.y, b.y, c.y));
+	const int z0 = cellOf(min3(a.z, b.z, c.z)), z1 = cellOf(max3(a.z, b.z, c.z));
 	for (int x = x0; x <= x1; ++x)
 		for (int y = y0; y <= y1; ++y)
 			for (int z = z0; z <= z1; ++z)
@@ -41,7 +47,7 @@ static Vec3 closestOnTriangle(const Vec3& p, const Vec3& a, const Vec3& b, const
 
 void CollisionWorld::sphereContacts(const Vec3& center, float radius, std::vector<Contact>& out) const {
 	out.clear();
-	if (!std::isfinite(center.x) || !std::isfinite(center.y) || !std::isfinite(center.z) || !(radius > 0.f) || radius > m_cell * 64.f)
+	if (!isFinite(center.x) || !isFinite(center.y) || !isFinite(center.z) || !(radius > 0.f) || radius > m_cell * 64.f)
 		return;
 	const int x0 = cellOf(center.x - radius), x1 = cellOf(center.x + radius);
 	const int y0 = cellOf(center.y - radius), y1 = cellOf(center.y + radius);
@@ -50,9 +56,10 @@ void CollisionWorld::sphereContacts(const Vec3& center, float radius, std::vecto
 	for (int x = x0; x <= x1; ++x)
 		for (int y = y0; y <= y1; ++y)
 			for (int z = z0; z <= z1; ++z) {
-				std::unordered_map<long long, std::vector<int> >::const_iterator it = m_grid.find(key(x, y, z));
+				Grid::const_iterator it = m_grid.find(key(x, y, z));
 				if (it == m_grid.end()) continue;
-				for (int ti : it->second) {
+				for (size_t k = 0; k < it->second.size(); ++k) {
+					const int ti = it->second[k];
 					if (std::find(seen.begin(), seen.end(), ti) != seen.end()) continue;
 					seen.push_back(ti);
 					const CollisionTriangle& t = m_tris[ti];
@@ -75,15 +82,16 @@ bool CollisionWorld::rayDown(const Vec3& from, float maxDist, float& hitY) const
 }
 
 bool CollisionWorld::rayDown(const Vec3& from, float maxDist, float& hitY, Vec3& normal) const {
-	if (!std::isfinite(from.x) || !std::isfinite(from.y) || !std::isfinite(from.z) || maxDist > m_cell * 10000.f) return false;
+	if (!isFinite(from.x) || !isFinite(from.y) || !isFinite(from.z) || maxDist > m_cell * 10000.f) return false;
 	bool hit = false;
 	float best = from.y - maxDist;
 	const int cx = cellOf(from.x), cz = cellOf(from.z);
 	const int y1 = cellOf(from.y), y0 = cellOf(from.y - maxDist);
 	for (int y = y1; y >= y0; --y) {
-		std::unordered_map<long long, std::vector<int> >::const_iterator it = m_grid.find(key(cx, y, cz));
+		Grid::const_iterator it = m_grid.find(key(cx, y, cz));
 		if (it == m_grid.end()) continue;
-		for (int ti : it->second) {
+		for (size_t k = 0; k < it->second.size(); ++k) {
+			const int ti = it->second[k];
 			const CollisionTriangle& t = m_tris[ti];
 			if (std::fabs(t.n.y) < 1e-4f) continue;
 			const float py = t.a.y - (t.n.x * (from.x - t.a.x) + t.n.z * (from.z - t.a.z)) / t.n.y;
@@ -102,7 +110,7 @@ bool CollisionWorld::rayDown(const Vec3& from, float maxDist, float& hitY, Vec3&
 }
 
 bool CollisionWorld::ray(const Vec3& from, const Vec3& dir, float maxDist, Vec3& hit, Vec3& normal, bool forCamera, int* owner) const {
-	if (!std::isfinite(from.x) || !std::isfinite(from.y) || !std::isfinite(from.z) || !(maxDist > 0.f) || maxDist > m_cell * 10000.f) return false;
+	if (!isFinite(from.x) || !isFinite(from.y) || !isFinite(from.z) || !(maxDist > 0.f) || maxDist > m_cell * 10000.f) return false;
 	float best = maxDist;
 	bool found = false;
 	std::vector<int> seen;
@@ -113,9 +121,10 @@ bool CollisionWorld::ray(const Vec3& from, const Vec3& dir, float maxDist, Vec3&
 		for (int x = cx - 1; x <= cx + 1; ++x)
 			for (int y = cy - 1; y <= cy + 1; ++y)
 				for (int z = cz - 1; z <= cz + 1; ++z) {
-					std::unordered_map<long long, std::vector<int> >::const_iterator it = m_grid.find(key(x, y, z));
+					Grid::const_iterator it = m_grid.find(key(x, y, z));
 					if (it == m_grid.end()) continue;
-					for (int ti : it->second) {
+					for (size_t k = 0; k < it->second.size(); ++k) {
+						const int ti = it->second[k];
 						if (std::find(seen.begin(), seen.end(), ti) != seen.end()) continue;
 						seen.push_back(ti);
 						const CollisionTriangle& t = m_tris[ti];
@@ -198,7 +207,8 @@ void Ball::step(float dt, const BallInput& in, const CollisionWorld& world) {
 		world.sphereContacts(position, params.radius, contacts);
 		if (contacts.empty()) break;
 		const Contact* deepest = 0;
-		for (const Contact& c : contacts) {
+		for (size_t ci = 0; ci < contacts.size(); ++ci) {
+			const Contact& c = contacts[ci];
 			if (std::find(touched.begin(), touched.end(), c.owner) == touched.end()) touched.push_back(c.owner);
 			if (!world.mesh(c.owner).solid) continue;
 			if (c.normal.dot(up) > 0.55f) { ground = true; gn += c.normal; }

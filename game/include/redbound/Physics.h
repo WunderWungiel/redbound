@@ -1,14 +1,14 @@
 #pragma once
 #include <cmath>
+#include <map>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace redbound {
 
 struct Vec3 {
-	float x = 0, y = 0, z = 0;
-	Vec3() {}
+	float x, y, z;
+	Vec3() : x(0), y(0), z(0) {}
 	Vec3(float a, float b, float c) : x(a), y(b), z(c) {}
 	Vec3 operator+(const Vec3& o) const { return Vec3(x + o.x, y + o.y, z + o.z); }
 	Vec3 operator-(const Vec3& o) const { return Vec3(x - o.x, y - o.y, z - o.z); }
@@ -28,16 +28,18 @@ struct CollisionTriangle {
 
 struct CollisionMesh {
 	std::string name;
-	int group = 0;
+	int group;
 	std::string executeTrigger;
-	bool solid = true;
-	bool cameraPassThrough = false;
+	bool solid;
+	bool cameraPassThrough;
+	CollisionMesh() : group(0), solid(true), cameraPassThrough(false) {}
 };
 
 struct Contact {
 	Vec3 normal;
-	float depth = 0;
-	int owner = -1;
+	float depth;
+	int owner;
+	Contact() : depth(0), owner(-1) {}
 };
 
 class CollisionWorld {
@@ -54,52 +56,62 @@ public:
 
 	bool rayDown(const Vec3& from, float maxDist, float& hitY) const;
 	bool rayDown(const Vec3& from, float maxDist, float& hitY, Vec3& normal) const;
-	bool ray(const Vec3& from, const Vec3& dir, float maxDist, Vec3& hit, Vec3& normal, bool forCamera = false, int* owner = nullptr) const;
+	bool ray(const Vec3& from, const Vec3& dir, float maxDist, Vec3& hit, Vec3& normal, bool forCamera = false, int* owner = 0) const;
 
 private:
+	typedef std::map<long long, std::vector<int> > Grid;
 	float m_cell;
 	std::vector<CollisionMesh> m_meshes;
 	std::vector<CollisionTriangle> m_tris;
-	std::unordered_map<long long, std::vector<int> > m_grid;
+	Grid m_grid;
 	long long key(int x, int y, int z) const { return ((long long)(x & 0x1FFFFF) << 42) | ((long long)(y & 0x1FFFFF) << 21) | (long long)(z & 0x1FFFFF); }
 	int cellOf(float v) const { return (int)std::floor(v / m_cell); }
 };
 
 struct BallInput {
 	Vec3 move;
-	bool jump = false;
+	bool jump;
+	BallInput() : jump(false) {}
 };
 
 struct BallParams {
-	float radius = 50.f;
-	float mass = 1.f;
-	float gravity = 2000.f;
-	float movementForce = 1750.f;
-	float jumpForce = 800.f;
-	float friction = 350.f;
-	float frictionSlide = 0.4f;
-	float maxSpeed = 800.f;
-	float terminalSpeed = 10000.f;
-	float jumpMultiplier = 0.85f;
-	float rebound = 0.1f;
-	float airControl = 0.f;
-	float killY = -2000.f;
+	float radius;
+	float mass;
+	float gravity;
+	float movementForce;
+	float jumpForce;
+	float friction;
+	float frictionSlide;
+	float maxSpeed;
+	float terminalSpeed;
+	float jumpMultiplier;
+	float rebound;
+	float airControl;
+	float killY;
+	BallParams()
+		: radius(50.f), mass(1.f), gravity(2000.f), movementForce(1750.f), jumpForce(800.f), friction(350.f),
+		  frictionSlide(0.4f), maxSpeed(800.f), terminalSpeed(10000.f), jumpMultiplier(0.85f), rebound(0.1f),
+		  airControl(0.f), killY(-2000.f) {}
 };
 
 class Ball {
 public:
 	BallParams params;
 	Vec3 position, velocity;
-	bool onGround = false;
-	Vec3 groundNormal = Vec3(0, 1, 0);
-	float sinceContact = 1e9f;
-	float rollAngle = 0.f;
-	Vec3 rollAxis = Vec3(1, 0, 0);
+	bool onGround;
+	Vec3 groundNormal;
+	float sinceContact;
+	float rollAngle;
+	Vec3 rollAxis;
 	std::vector<int> touched;
-	bool jumped = false;
-	Vec3 up = Vec3(0, 1, 0);
-	float impactSpeed = 0.f;
+	bool jumped;
+	Vec3 up;
+	float impactSpeed;
 	Vec3 impactNormal;
+
+	Ball()
+		: onGround(false), groundNormal(0, 1, 0), sinceContact(1e9f), rollAngle(0.f), rollAxis(1, 0, 0),
+		  jumped(false), up(0, 1, 0), impactSpeed(0.f) {}
 
 	void reset(const Vec3& p) { position = p; velocity = Vec3(); onGround = false; touched.clear(); }
 	void update(float dt, const BallInput& in, const CollisionWorld& world);
