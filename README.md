@@ -52,11 +52,14 @@ Redbound was written with the help of **Claude** (Anthropic). The original binar
 - Music, ambient sounds and effects, as in the original.
 
 **Added by the port**
-- Import screen: choose your `.deb` and the game data is extracted and verified (SHA-256) automatically.
-- Port menu, an overlay above the game (built with Dear ImGui) with game, controls, graphics, audio, improvements and about sections, in English and Spanish (more languages can be added without recompiling).
-- Every input device listed below, detected automatically (the accelerometer is turned on by hand).
-- Optional: level sections always visible (the N900 hid far parts of the level to save memory).
+- Import screen: Redbound finds your `.deb` on the phone, or lets you choose it, then extracts and verifies it (SHA-256).
+- Touch controls (two schemes), the accelerometer, phone keypads and keyboards, and vibration where the N900 vibrated.
+- 16-bit textures and an optional half resolution, so level 1 fits in the graphics memory of Symbian phones.
+- Pause in the background: calls, the task switcher and the screen lock pause the game and the audio.
 - Fixes: the butterfly is animated during play, Bounce's eyes are hidden behind foliage, transparency sorting.
+
+> **Phase 1:** this version has no port menu yet. Settings are edited by hand in `config.ini` (see below, and
+> [`docs/port-menu.md`](docs/port-menu.md) for the keys). The port menu comes back, built with Qt Quick, in Phase 2.
 
 ---
 
@@ -64,9 +67,11 @@ Redbound was written with the help of **Claude** (Anthropic). The original binar
 
 | Platform | Status |
 | :--- | :--- |
-| **Linux** (x86_64) | Supported |
-| **Android** 11 or newer (arm64) | Supported |
-| **Windows** (x86_64) | Supported |
+| **Symbian** Anna and Belle (Qt 4.7.4 or newer, QtMobility 1.2) | Supported |
+| **Symbian^3** with the Qt 4.7.4 and QtMobility 1.2 runtime installed | Should work, untested |
+| **MeeGo Harmattan** (Nokia N9, N950) | Planned |
+
+The Linux, Windows and Android versions (1.2.0, SDL2) are on the `master` branch; this branch is the Symbian port.
 
 ---
 
@@ -74,33 +79,42 @@ Redbound was written with the help of **Claude** (Anthropic). The original binar
 
 | Input | How it works |
 | :--- | :--- |
-| **Keyboard only** | Classic tank controls: W/S or arrows move, A/D turn, Space jumps |
-| **Keyboard and mouse** | Moving the mouse captures the cursor and rotates the camera, no button needed; W/A/S/D move relative to the camera |
-| **Numeric & phone keypads** | 8/2/4/6 move, 5 or 0 jump (also phones with physical keys) |
-| **Xbox & XInput controllers** | d-pad: classic controls; left stick: camera relative movement; right stick: camera; both navigate the menus |
-| **PlayStation, Switch, 8BitDo** | Same as above, via SDL_GameControllerDB; unknown controllers work as generic joysticks |
-| **Touch** | One finger swipes to move and holds a side to turn the camera; a second finger moves the camera; double tap jumps |
-| **Accelerometer** *(experimental)*| Turned on in the port menu: tilt to move (like the N900), shake to jump |
-| **Vibration** | Phone vibration and controller rumble where the original N900 vibrated |
+| **Touch** | Modern (default): the left half is a virtual stick, the right half turns the camera. Classic: one finger swipes to move and holding still turns the camera toward that side. A double tap jumps in both |
+| **Accelerometer** *(experimental)* | `controls.touch=accelerometer`: tilt to move (like the N900), shake to jump |
+| **Phone keypad** | 8/2/4/6 move, 5 or 0 jump |
+| **Keyboard** (E7, Bluetooth) | W/S or arrows move, A/D or arrows turn, Space jumps |
+| **Vibration** | Where the original N900 vibrated (`controls.vibration`) |
 
 ---
 
 ## Getting started
 
-1. Get your own copy of the original package, `Bounce_Evolution.deb` (for example, from your N900 or your own backup of it). The supported version has this SHA-256 (check it with `sha256sum Bounce_Evolution.deb`):
+1. Get your own copy of the original package, `Bounce_Evolution.deb` (for example, from your N900 or your own backup
+   of it). The supported version has this SHA-256:
    ```text
    09e0b3abc8c422ffaa3a2fca7e796749d6ad6797137b840d84e28938c6401ab4
    ```
-   *Other versions are imported too, with a warning that they may not work correctly.*
-   
-2. Download Redbound for your platform from the [releases page](https://github.com/alox-dev/redbound/releases):
-   * The `.AppImage` for Linux (make it executable with `chmod +x` and open it)
-   * The `.zip` for Windows (extract it and run `redbound.exe`)
-   * The `.apk` for Android
-   *(You can also build it yourself as described below).*
-   
-3. Start Redbound. The import screen opens: choose your `.deb`. On Android you can also copy it to `Android/data/io.github.alox_dev.redbound/files` over USB.
-4. Play. The demo starts; tap, click or press Start to open the main menu and pick a level.
+   *Other versions are imported too, after a warning that they may not work correctly.*
+2. Install `redbound-1.2.0-symbian.sis` from the [releases page](https://github.com/alox-dev/redbound/releases) (or
+   build it as described below). It is self-signed: if the phone refuses it, allow the installation of all
+   applications in the Application manager settings.
+3. Copy the `.deb` to the phone over USB: to the root of the mass memory or memory card, or to its `Download`,
+   `Downloads`, `Redbound` or `Others` folder.
+4. Start Redbound. The import screen finds the `.deb` (or press *Choose file…*) and imports it, which takes a few
+   minutes.
+5. Play. The demo starts; tap to open the main menu and pick a level.
+
+### Where Redbound keeps its files
+
+Everything lives in one folder: `F:/Redbound` (the mass memory on phones such as the 808), else `E:/Redbound`, else
+`C:/Data/Redbound`. A folder that already holds imported data is always preferred. It contains:
+
+| File | Contents |
+| :--- | :--- |
+| `data/` | The imported game data |
+| `config.ini` | Settings (Phase 1: edit by hand, for example `graphics.show_fps=1`) |
+| `level2.scores` | Level 2 records |
+| `redbound.log`, `redbound.previous.log` | The log of this run and of the previous one; attach it to bug reports |
 
 ---
 
@@ -108,57 +122,36 @@ Redbound was written with the help of **Claude** (Anthropic). The original binar
 
 - **Attraction demo**: the original self-running demo of level 1.
 - **Level 1**: roll through the countryside and collect all 14 apples.
-- **Level 2**: race along the rails for as long as the timer lasts. Arrows boost you, arcs add time, barriers slow you down. Your distance is compared with the records.
+- **Level 2**: race along the rails for as long as the timer lasts. Arrows boost you, arcs add time, barriers slow
+  you down. Your distance is compared with the records.
 
 ### Controls
 
-| Action | Keyboard | Controller | Touch |
-| :--- | :--- | :--- | :--- |
-| **Pause** (original menu) | `P` or click top left | `Start` / `+` | Tap top left corner |
-| **Port menu** | `Esc` | `Back` / `View` / `-` | Three finger tap, or Android Back |
+| Action | Touch | Keys |
+| :--- | :--- | :--- |
+| **Move** | Left half (modern) or swipe anywhere (classic) | 8/2/4/6, arrows, W/A/S/D |
+| **Jump** | Double tap | 5, 0, Space, Select |
+| **Pause** (original menu) | Tap the top left corner | Menu key, P |
+| **Close the pause menu** | Tap outside the buttons | Menu key, P, Back |
 
-> The port menu pauses the game. Its sections include:
-
-| Section | Contents |
-| :--- | :--- |
-| **Game** | Game data folder, import another `.deb`, language |
-| **Controls** | Camera sensitivity, invert Y, stick dead zone, vibration, connected controllers, experimental accelerometer |
-| **Graphics** | Vertical sync, fullscreen, current resolution |
-| **Audio** | Mute and volume |
-| **Improvements** | Port changes that can be turned off |
-| **About** | Version, credits, community links, libraries, license |
-
-Settings are saved in `~/.config/redbound/config.ini` (inside the app's storage on Android). See `docs/port-menu.md` and `docs/controls.md` for details.
+The pause menu also has a button that sends Redbound to the background. See [`docs/controls.md`](docs/controls.md)
+for details.
 
 ---
 
 ## Building
 
-Full instructions are in [`docs/building.md`](docs/building.md).
+Full instructions are in [`docs/building.md`](docs/building.md). In short, on Windows with the Qt SDK (Symbian^3
+Qt 4.7.4 target and the Qt 4.8.1 desktop MinGW kit):
 
-**Linux** (CMake 3.16+, GCC or Clang with C++17, SDL2, OpenGL ES 2 headers, zlib, git):
-```bash
-./scripts/setup-ka3d.sh
-cmake -S . -B build -G Ninja
-cmake --build build
-ctest --test-dir build
-./build/app/redbound
+```bat
+:: once, from Git Bash: bash scripts/setup-ka3d.sh
+build_tests.bat
+build_symbian.bat
 ```
 
-**Windows** (cross compiled from Linux with MinGW-w64; runs on Direct3D 11 through ANGLE):
-```bash
-sudo apt install mingw-w64 libz-mingw-w64-dev zip imagemagick
-./scripts/package-windows.sh
-```
-
-**Android** (JDK 17 or 21, Android SDK with NDK 26.1 and CMake 3.22.1):
-```bash
-./scripts/setup-ka3d.sh
-./scripts/setup-sdl2.sh
-cd platforms/android
-echo "sdk.dir=$ANDROID_HOME" > local.properties
-./gradlew assembleDebug
-```
+`build_symbian.bat` produces `redbound-1.2.0-symbian.sis` (self-signed); `build_symbian.bat release unsigned`
+produces `redbound-1.2.0-symbian-unsigned.sis`.
 
 ---
 
@@ -166,12 +159,7 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 
 | Device | Platform |
 | :--- | :--- |
-| ASUS X512JA laptop (Intel Iris Plus) | Debian 13 |
-| AYN Thor Pro (Snapdragon 8 Gen 2, 12 GB RAM) | Android 13 |
-| Duoqin F22 Pro (physical keypad) | Android 11 |
-| Samsung Galaxy Note 10+ | Android 12 |
-| HP Z230 Workstation | Windows 10 (Virtualized on Debian 13 through VMware Workstation 17 Pro - 1 CPU 4 cores 8GB Memory) |
-
+| Nokia 808 PureView | Symbian Belle (Qt 4.8.1) |
 
 ---
 
@@ -179,16 +167,15 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 
 | Path | Contents |
 | :--- | :--- |
-| `app/` | The game executable: level session, input, level menu, HUD, sky, devices, launch options |
+| `app/` | The game: level session, input, level menu, HUD, sky, launch options, frame limiter |
 | `game/` | Platform independent core: trigger interpreter and actions, ball physics, rails, with unit tests |
-| `port/` | Platform layer: scene world and ball controller, OpenGL ES 2 renderer, audio, 2D UI, port menu, `.deb` importer |
-| `engine/` | Build of the KA3D engine (cloned into `third_party/ka3d` by `scripts/setup-ka3d.sh`) |
-| `platforms/` | Platform projects and packaging: `android/` (Gradle app), `linux/` (desktop entry) |
-| `cmake/` | Toolchain files (MinGW-w64 for Windows) |
-| `assets/` | Files shipped with the game: port menu languages (`lang/`) |
-| `scripts/` | Setup scripts for KA3D and SDL2 |
+| `port/` | Platform layer: Qt platform facade and import screen, scene world and ball controller, OpenGL ES 2 renderer, audio, 2D UI, config and languages, `.deb` importer |
+| `platforms/symbian/` | The `.sis` icon (SVG Tiny 1.2) |
+| `assets/` | Files shipped with the game: languages (`lang/`), icon sources |
+| `tests/` | Desktop test harness (qmake, Qt 4.8.1 MinGW) and its support code |
+| `scripts/` | `setup-ka3d.sh` (clones and patches KA3D) |
 | `tools/` | Development tools: `hgr-dump` (scene inspector), `pvr2png` (texture converter), binary analysis scripts |
-| `third_party/` | Bundled dependencies and the KA3D patch |
+| `third_party/` | Bundled dependencies (dr_libs, stb, PVRTC decompressor, zlib) and the KA3D patches |
 | `docs/` | Technical documentation |
 
 ---
@@ -197,10 +184,10 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 
 | Document | Contents |
 | :--- | :--- |
-| [`docs/building.md`](docs/building.md) | Building and packaging for each platform |
+| [`docs/building.md`](docs/building.md) | Building, testing and packaging the Symbian version |
 | [`docs/architecture.md`](docs/architecture.md) | Modules, program flow, level sessions, audio, 2D interface |
 | [`docs/controls.md`](docs/controls.md) | Input devices, control schemes, touch and accelerometer in detail |
-| [`docs/port-menu.md`](docs/port-menu.md) | Port menu sections, configuration keys, adding languages |
+| [`docs/port-menu.md`](docs/port-menu.md) | Configuration keys, adding languages, the 1.2.0 port menu |
 | [`docs/gameplay.md`](docs/gameplay.md) | Ball physics, camera, level 1 and the level 2 rail mode |
 | [`docs/level-format.md`](docs/level-format.md) | The `.hgr` levels, user properties, triggers and their 88 actions |
 | [`docs/rendering.md`](docs/rendering.md) | OpenGL ES 2 renderer, effects, lightmaps, water, sky, KA3D patch |
@@ -229,10 +216,10 @@ If you enjoy Redbound and want to support its development, you can do so on [Ko-
 - **Claude** (Anthropic): AI assistant used to write the code and documentation.
 - **Rovio Mobile** and **Nokia**: the original Bounce Evolution (2009).
 - **Jani Kajala**: the KA3D engine.
-- **Libraries**: SDL2, Dear ImGui, dr_libs, stb, the PVRTC decompressor by Imagination Technologies, SDL_GameControllerDB and zlib.
+- **Libraries**: Qt and QtMobility, dr_libs, stb, the PVRTC decompressor by Imagination Technologies and zlib.
 
 ## License
 
-Redbound is licensed under the [GNU General Public License v2](LICENSE), the license of the KA3D engine it is built on. Bundled libraries keep their own licenses: Dear ImGui (MIT), dr_libs (public domain / MIT-0), stb (public domain / MIT), PVRTC decompressor (MIT), SDL_GameControllerDB (zlib); SDL2 (zlib) and, on Windows, ANGLE (BSD) are downloaded by the setup scripts. 
+Redbound is licensed under the [GNU General Public License v2](LICENSE), the license of the KA3D engine it is built on. Bundled libraries keep their own licenses: dr_libs (public domain / MIT-0), stb (public domain / MIT), PVRTC decompressor (MIT) and zlib (zlib). Qt and QtMobility (LGPL v2.1) come with the phone or the Qt runtime installers.
 
 Bounce Evolution and its data remain property of their owners.

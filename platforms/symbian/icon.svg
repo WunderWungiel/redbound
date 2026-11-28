@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Redbound app icon for the Symbian .sis (SVG Tiny 1.2).
+     Made from assets/icons/icon.svg: Inkscape metadata removed, styles
+     turned into presentation attributes, elliptical arcs turned into
+     cubic Bezier curves (Tiny 1.2 path data has no arc command). -->
+<svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny"
+     width="512" height="512" viewBox="0 0 512 512">
+  <circle cx="256" cy="256" r="223.72311" fill="#f11e0a" stroke="#000000" stroke-width="17"/>
+  <g transform="translate(0,-11.268216)">
+    <path fill="#9f0000" d="M136.167 118.664C103.065 120.526 72.111 130.829 51.373 146.888L70.634 179.5C89.932 160.227 122.063 147.643 156.951 145.694C196.044 143.567 232.833 155.087 253.211 175.835C247.667 140.441 196.371 115.385 136.167 118.664Z"/>
+    <path fill="#9f0000" d="M375.833 118.663C408.935 120.525 439.889 130.829 460.627 146.888L441.366 179.499C422.068 160.226 389.937 147.642 355.049 145.693C315.956 143.567 279.167 155.086 258.789 175.835C264.333 140.441 315.629 115.385 375.833 118.663Z"/>
+  </g>
+  <g transform="matrix(0.83230272,0,0,0.83230272,36.395587,59.11578)">
+    <ellipse cx="153.4734" cy="279.10013" rx="100.94437" ry="127.84178" fill="#ffffff" stroke="#9f0000" stroke-width="17"/>
+    <circle cx="153.47340" cy="279.10013" r="52.212612" fill="#000000"/>
+    <circle cx="166.81334" cy="258.65391" r="19.619287" fill="#ffffff"/>
+  </g>
+  <g transform="matrix(0.83230272,0,0,0.83230272,218.39559,59.115781)">
+    <ellipse cx="153.4734" cy="279.10013" rx="100.94437" ry="127.84178" fill="#ffffff" stroke="#9f0000" stroke-width="17"/>
+    <circle cx="153.47340" cy="279.10013" r="52.212612" fill="#000000"/>
+    <circle cx="166.81334" cy="258.65391" r="19.619287" fill="#ffffff"/>
+  </g>
+</svg>

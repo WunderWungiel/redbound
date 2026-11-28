@@ -564,7 +564,7 @@ void LevelSession::render(float realDt, bool paused, bool liveBlur) {
 		m_hud.draw(ui, *m_world, m_player.get(), paused, m_results, m_menu.isOpen(), realDt);
 		m_hud.drawLogo(ui, paused, realDt);
 		if (Config::get().flag("graphics.show_fps", false)) {
-			// Phase 1: the number only (the "FPS" label was drawn by the ImGui overlay).
+			// Phase 1: the number only, no "FPS" label.
 			char fps[32];
 			snprintf(fps, sizeof(fps), "%d", (int)(m_fps + 0.5f));
 			ui.drawString("FONT", fps, ui.width() - 18.f, ui.height() - 22.f, 2, 1);

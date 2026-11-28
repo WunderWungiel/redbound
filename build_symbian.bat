@@ -1,13 +1,16 @@
 @echo off
 :: Builds redbound.pro for Symbian^3/Anna/Belle (Qt 4.7.4 SDK, GCCE) and
-:: produces redbound.sis (self-signed) in the repository root.
+:: produces redbound-<version>-symbian.sis (self-signed) or, with "unsigned",
+:: redbound-<version>-symbian-unsigned.sis in the repository root.
 :: Adapted from Symbisend's build_symbian.bat. In-source build only.
-:: Usage: build_symbian.bat [release|debug] [unsigned]   (default: release)
+:: Usage: build_symbian.bat [release|debug] [unsigned]   (default: release, self-signed)
 :: Run from cmd or PowerShell, not Git Bash.
 setlocal
 set ROOT=%~dp0
 set CONF=release
 set UNSIGNED=
+:: Keep in step with VERSION in redbound.pro.
+set APPVERSION=1.2.0
 :args
 if "%1"=="" goto :argsdone
 if /i "%1"=="release" set CONF=release
@@ -18,7 +21,7 @@ goto :args
 :argsdone
 
 if not exist "%ROOT%third_party\ka3d\include\config\linux\config.h" (
-    echo KA3D is not set up. Run: bash scripts/setup-ka3d.sh
+    echo KA3D is not set up. Run from Git Bash: bash scripts/setup-ka3d.sh
     goto :fail
 )
 
@@ -29,16 +32,23 @@ qmake.exe redbound.pro -r -spec symbian-sbsv2 "CONFIG+=%CONF%" || goto :fail
 make %CONF%-gcce -w || goto :fail
 
 if exist redbound.sis del redbound.sis
+if exist redbound_unsigned.sis del redbound_unsigned.sis
 if defined UNSIGNED (
+    rem -o: unsigned package only (createpackage names it redbound_unsigned.sis).
     make sis QT_SIS_TARGET=%CONF%-gcce QT_SIS_OPTIONS=-o || goto :fail
-    move /y redbound_unsigned.sis redbound.sis >nul || goto :fail
+    set OUT=redbound-%APPVERSION%-symbian-unsigned.sis
+    set BUILT=redbound_unsigned.sis
 ) else (
+    rem Self-signed with the SDK's default certificate.
     make sis QT_SIS_TARGET=%CONF%-gcce || goto :fail
+    set OUT=redbound-%APPVERSION%-symbian.sis
+    set BUILT=redbound.sis
 )
+move /y %BUILT% %OUT% >nul || goto :fail
 
 echo.
 echo === Build OK ===
-dir /b *.sis
+echo %OUT%
 popd
 exit /b 0
 

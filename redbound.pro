@@ -15,6 +15,8 @@ symbian {
     TARGET.EPOCSTACKSIZE = 0x14000
     TARGET.EPOCHEAPSIZE = 0x100000 0x4000000
     MMP_RULES += ALWAYS_BUILD_AS_ARM
+    ICON = platforms/symbian/icon.svg
+    DEPLOYMENT.display_name = Redbound
     # apgrfx/apparc/cone/ws32: TApaTask::SendToBackground (task switcher button).
     LIBS += -lhal \
         -leuser \

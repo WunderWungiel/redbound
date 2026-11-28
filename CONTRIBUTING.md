@@ -7,10 +7,11 @@ merged.
 
 Open an issue with:
 
-- the platform and device (for example "Android 13, Samsung Galaxy Note 10+" or "Debian 13, Intel Iris Plus"),
+- the phone and system (for example "Nokia 808 PureView, Symbian Belle, Qt 4.8.1"),
 - the Redbound version or commit,
 - what happened and what you expected,
-- the console output (`redbound` in a terminal, or `adb logcat -s Redbound` on Android).
+- `redbound.log` and `redbound.previous.log` from the data folder (`F:/Redbound`, else `E:/Redbound`, else
+  `C:/Data/Redbound`).
 
 Never attach files from the original game.
 
@@ -27,12 +28,30 @@ The project follows Git Flow:
 ## Pull requests
 
 - Keep each pull request focused on one change.
-- Build without warnings and make sure `ctest` passes (see `docs/building.md`).
+- Build without warnings in `app/` and `port/`, and make sure `build_tests.bat` ends with `=== Tests OK ===` and
+  `build_symbian.bat` with `=== Build OK ===` (see `docs/building.md`).
 - Test on at least one real device and describe what you checked.
 - Code, identifiers, messages and documentation are written in English. The code has no comments: explain design
   decisions in `docs/` instead.
 - Player facing text in the port menu goes in `assets/lang/*.lang`, never hardcoded.
 - Do not include any data from the original game.
+
+## Code rules for the Symbian build
+
+- **C++03 only** (`-std=gnu++98`, GCCE 4.4 and MinGW g++ 4.4). No `auto`, range-for, lambdas, `nullptr`,
+  `override`, `enum class`, in-class member initialisers, `std::function`, `std::unique_ptr`, `std::thread`,
+  `<chrono>`, `<random>`, `unordered_map`, `std::to_string`, `vector::data()`, `string::back()`/`pop_back()`,
+  `std::isfinite` or `std::strtof`. Use constructor init lists, small interface classes with one virtual method
+  instead of callbacks, `std::auto_ptr` or raw pointers with clear ownership, and index or iterator loops.
+- **Qt 4.7.4 API only**, even though phones may run 4.8: no `QJsonDocument`, `QGLFunctions` or `QOpenGL*`, and
+  connections use `SIGNAL()`/`SLOT()`. QtMobility 1.2 classes are global in the SDK (no `QTM_USE_NAMESPACE`).
+- No buffer larger than 4 KB on the stack (the stack is 80 KB).
+- Include `Paths.h`, `Config.h` and `zlib.h` by relative path (`"../launcher/Paths.h"`): the Symbian SDK has headers
+  with the same names, and the file system ignores case.
+- Paths in code use `/`. Drive letters only appear in `port/launcher/Paths.cpp`, behind `Q_OS_SYMBIAN`.
+- Log lines are English and start with a `Component:` prefix (`Audio:`, `GL:`, `Import:`...).
+- In `.pro`/`.pri` files, each `SOURCES`/`HEADERS` entry goes on its own line, every line but the last ends with
+  ` \`, and there is never a literal `\n`.
 
 ## AI assisted contributions
 

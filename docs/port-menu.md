@@ -1,5 +1,12 @@
 # Port menu
 
+> **Symbian, Phase 1:** the port menu described below is the 1.2.0 one (Dear ImGui), which is not in the Symbian
+> version yet; it comes back in Phase 2, built with Qt Quick. Until then the configuration keys listed here are set
+> by hand in `config.ini` in the data folder (`F:/Redbound`, else `E:/Redbound`, else `C:/Data/Redbound`), one
+> `key=value` per line, with no spaces around `=` (flags are `1` or `0`). Keys that only made sense on desktop (fullscreen, vertical sync, updates) are ignored. The
+> Symbian version adds `graphics.texture_format` (`16bit` or `32bit`), `graphics.texture_scale` (`1` or `2`),
+> `graphics.water_reflection` and `graphics.fps_limit` (30 by default).
+
 The port menu is an overlay drawn above the game with Dear ImGui (`port/overlay/`). It holds everything that is not
 part of the original game, so the original menus stay untouched. It opens with Esc, the Back/View/- controller
 button, a three finger tap or the Android Back button, and pauses the game while open.
@@ -109,7 +116,7 @@ font only has the digits, `.`, `/`, `:`, `m` and `s` used by the HUD.
 ## Languages
 
 Included languages: English, Spanish, Portuguese, French and Italian. Texts live in `assets/lang/<code>.lang` as `key = text` lines (UTF-8; `\n` for line breaks; lines starting with `#`
-are ignored). `assets/lang/languages` lists the available codes. The system language is detected with SDL; missing
+are ignored). `assets/lang/languages` lists the available codes. The system language is taken from `QLocale`; missing
 keys fall back to English.
 
 To add a language:

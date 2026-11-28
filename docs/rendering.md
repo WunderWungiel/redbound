@@ -1,7 +1,7 @@
 # Rendering
 
-`port/render/gles2/` implements KA3D's `gr::Context` on OpenGL ES 2.0; the same code runs on Linux (Mesa through
-SDL2) and Android.
+`port/render/gles2/` implements KA3D's `gr::Context` on OpenGL ES 2.0, drawn into a Qt `QGLWidget` on Symbian.
+Textures are converted to 16 bits by default to fit the phones' graphics memory (see `architecture.md`).
 
 | Piece | Files |
 | --- | --- |
@@ -37,7 +37,9 @@ without depth test (Bounce's eyes) are depth tested without writing depth, with 
 
 ## KA3D patch
 
-Base: https://github.com/pent0/ka3d (GPL v2), patched by `third_party/ka3d-patches/0001-linux-gcc-64bit.patch`:
+Base: https://github.com/pent0/ka3d (GPL v2), patched by `third_party/ka3d-patches/0001-linux-gcc-64bit.patch`
+and `0002-symbian-gcce.patch` (with `REDBOUND_KA3D_POSIX` defined, GCCE takes the same POSIX code paths instead of
+KA3D's old Symbian ones):
 
 | Change | Reason |
 | --- | --- |
