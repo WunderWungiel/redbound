@@ -41,7 +41,9 @@ void LaunchOptions::resolveDataDir() {
 	if (!dataDir.empty() || levelFile.empty()) return;
 	std::string up = parentDirectory(parentDirectory(parentDirectory(levelFile)));
 	if (parentDirectory(levelFile) == ".") up = "../..";
-	if (isDirectory(up + "/resources")) dataDir = up;
+	// Absolute: the Symbian media server opens music files in its own process,
+	// where a path relative to our working directory points nowhere.
+	if (isDirectory(up + "/resources")) dataDir = absolutePath(up);
 }
 
 std::string LaunchOptions::shaderDir() const { return dataDir.empty() ? "" : withTrailingSlash(dataDir + "/shaders"); }

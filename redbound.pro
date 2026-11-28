@@ -33,6 +33,7 @@ HEADERS += \
     $$PWD/port/platform/Platform.h \
     $$PWD/port/platform/GameWidget.h \
     $$PWD/port/audio/Audio.h \
+    $$PWD/port/audio/MixerDevice.h \
     $$PWD/app/AmbientSounds.h \
     $$PWD/app/AppContext.h \
     $$PWD/app/FadeOverlay.h \
@@ -51,6 +52,7 @@ SOURCES += \
     $$PWD/port/platform/Platform.cpp \
     $$PWD/port/platform/GameWidget.cpp \
     $$PWD/port/audio/Audio.cpp \
+    $$PWD/port/audio/MixerDevice.cpp \
     $$PWD/app/AmbientSounds.cpp \
     $$PWD/app/FadeOverlay.cpp \
     $$PWD/app/FileUtils.cpp \

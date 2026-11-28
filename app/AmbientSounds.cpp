@@ -22,7 +22,7 @@ void AmbientSounds::load(hgr::Scene* scene, Audio& audio) {
 			while (!file.empty() && (file[file.size() - 1] == '\r' || file[file.size() - 1] == ' ')) file.erase(file.size() - 1);
 			if (!file.empty()) {
 				audio.playMusic(file);
-				printf("audio: music %s\n", file.c_str());
+				printf("Audio: level music %s\n", file.c_str());
 			}
 		}
 		if (key.compare(0, 2, "S_") != 0) continue;
@@ -52,7 +52,7 @@ void AmbientSounds::load(hgr::Scene* scene, Audio& audio) {
 		s.voice = audio.play(file, true, 0.f);
 		m_sounds.push_back(s);
 	}
-	printf("audio: %d ambient sounds\n", (int)m_sounds.size());
+	printf("Audio: %d ambient sounds\n", (int)m_sounds.size());
 }
 
 void AmbientSounds::update(hgr::Scene* scene, Audio& audio, const math::float3& listener) {
