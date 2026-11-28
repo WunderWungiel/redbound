@@ -20,6 +20,16 @@ symbian {
     vendorinfo = "%{\"Redbound\"}" ":\"Redbound\""
     redbound_vendor.pkg_prerules = vendorinfo
     DEPLOYMENT += redbound_vendor
+    # Strings look in <private dir>/assets/lang/ (I18n.cpp); the import
+    # screen needs them before any game data exists.
+    redbound_lang.sources = assets/lang/languages \
+        assets/lang/en.lang \
+        assets/lang/es.lang \
+        assets/lang/fr.lang \
+        assets/lang/it.lang \
+        assets/lang/pt.lang
+    redbound_lang.path = !:/private/E5B0D3A1/assets/lang
+    DEPLOYMENT += redbound_lang
 }
 
 include(redbound_core.pri)
@@ -32,6 +42,7 @@ HEADERS += \
     $$PWD/port/platform/Input.h \
     $$PWD/port/platform/Platform.h \
     $$PWD/port/platform/GameWidget.h \
+    $$PWD/port/platform/ImportPage.h \
     $$PWD/port/audio/Audio.h \
     $$PWD/port/audio/MixerDevice.h \
     $$PWD/app/AmbientSounds.h \
@@ -51,6 +62,7 @@ HEADERS += \
 SOURCES += \
     $$PWD/port/platform/Platform.cpp \
     $$PWD/port/platform/GameWidget.cpp \
+    $$PWD/port/platform/ImportPage.cpp \
     $$PWD/port/audio/Audio.cpp \
     $$PWD/port/audio/MixerDevice.cpp \
     $$PWD/app/AmbientSounds.cpp \

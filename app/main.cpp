@@ -6,7 +6,10 @@
 #include "LevelSession.h"
 #include "../port/launcher/Paths.h"
 #include "../port/platform/GameWidget.h"
+#include "../port/platform/ImportPage.h"
+#include "../port/overlay/I18n.h"
 #include "../port/platform/Platform.h"
+#include <QtCore/QEventLoop>
 #include <QtGui/QApplication>
 #include <lang/Format.h>
 #include <lang/Throwable.h>
@@ -51,6 +54,21 @@ static bool useImportedData(LaunchOptions& options) {
 	return true;
 }
 
+// Shown before the GL widget exists: the game's fonts and sprites come from
+// the import. True once data was imported.
+static bool runImportPage() {
+	printf("Import: no data in %s, showing the import screen\n", defaultGameDir().c_str());
+	ImportPage* page = new ImportPage;
+	QEventLoop loop;
+	QObject::connect(page, SIGNAL(finished(bool)), &loop, SLOT(quit()));
+	page->showFullScreen();
+	loop.exec();
+	const bool imported = page->imported();
+	page->hide();
+	delete page;
+	return imported;
+}
+
 // Task 0 FINDINGS: the first RESIZE can be portrait and is followed by the
 // landscape one once WA_LockLandscapeOrientation applies. Wait for w > h, or
 // take what there is after 3 s.
@@ -80,13 +98,16 @@ int main(int argc, char** argv) {
 	Log::init(userDataDir());
 	Config::get().load();
 	Config::get().applyToEnvironment();
+	Strings::get().load(Config::get().str("general.language", "auto"));
 	LaunchOptions options;
 	options.parse(std::vector<std::string>(argv + 1, argv + argc));
 	if (!options.importDeb.empty()) return importFromCommandLine(options.importDeb);
 	if (options.levelFile.empty() && !useImportedData(options)) {
-		// Task 8 shows the import page here.
-		printf("Import: no data in %s; copy an imported data/ folder there (the import screen comes in Task 8)\n", defaultGameDir().c_str());
-		return 0;
+		if (!runImportPage() || !useImportedData(options)) {
+			printf("App: exit without game data\n");
+			fflush(stdout);
+			return 0;
+		}
 	}
 	options.resolveDataDir();
 

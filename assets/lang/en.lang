@@ -106,3 +106,15 @@ notice.input_controller = Controller
 notice.input_touch = Touch screen
 notice.input_tilt = Accelerometer
 notice.update_available = Redbound %s is available
+
+import.title = Redbound
+import.explain = Redbound needs the original Bounce Evolution package (Bounce_Evolution.deb). No game data comes with Redbound. Copy the .deb to the phone (for example to the Download folder) and import it.
+import.found = Packages found on the phone:
+import.none = No .deb found. Copy Bounce_Evolution.deb to the phone, then tap Search again.
+import.choose = Choose file...
+import.search = Search again
+import.start = Import
+import.progress = Importing... {n} files
+import.unknown_version = Unknown package version (SHA-256 {sha}); it may not work correctly. Keep the imported data?
+import.failed = Could not import: {error}
+import.quit = Quit
