@@ -25,34 +25,96 @@ static std::string baseName(const std::string& p) {
 
 static void checkGL(const char* where) {
 	GLenum e = glGetError();
-	if (e != GL_NO_ERROR) fprintf(stderr, "[gles2] error GL 0x%04x en %s\n", e, where);
+	if (e != GL_NO_ERROR) fprintf(stderr, "GL: error 0x%04x in %s\n", e, where);
 }
 
 static bool isPow2(int v) { return v > 0 && (v & (v - 1)) == 0; }
 
+enum UploadFormat { UPLOAD_8888, UPLOAD_565, UPLOAD_4444 };
+
+static const char* formatName(UploadFormat f) { return f == UPLOAD_565 ? "565" : f == UPLOAD_4444 ? "4444" : "8888"; }
+
+// Uploads the first `levels` levels of img in format f; returns the bytes
+// they take and sets outOfMemory when the driver reports GL_OUT_OF_MEMORY.
+static size_t uploadLevels(const redbound::Image& img, size_t levels, UploadFormat f, bool& outOfMemory) {
+	std::vector<unsigned short> packed;
+	size_t bytes = 0;
+	outOfMemory = false;
+	for (size_t l = 0; l < levels; ++l) {
+		const redbound::ImageLevel& lev = img.levels[l];
+		const int pixels = lev.width * lev.height;
+		if (f == UPLOAD_8888) {
+			glTexImage2D(GL_TEXTURE_2D, (GLint)l, GL_RGBA, lev.width, lev.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, &lev.rgba[0]);
+			bytes += (size_t)pixels * 4;
+		} else {
+			packed.resize((size_t)pixels);
+			if (f == UPLOAD_565) {
+				redbound::convertRgba8ToRgb565(&lev.rgba[0], pixels, &packed[0]);
+				glTexImage2D(GL_TEXTURE_2D, (GLint)l, GL_RGB, lev.width, lev.height, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, &packed[0]);
+			} else {
+				redbound::convertRgba8ToRgba4444(&lev.rgba[0], pixels, &packed[0]);
+				glTexImage2D(GL_TEXTURE_2D, (GLint)l, GL_RGBA, lev.width, lev.height, 0, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4, &packed[0]);
+			}
+			bytes += (size_t)pixels * 2;
+		}
+		const GLenum e = glGetError();
+		if (e == GL_OUT_OF_MEMORY) { outOfMemory = true; return bytes; }
+		if (e != GL_NO_ERROR) fprintf(stderr, "GL: error 0x%04x uploading level %d\n", e, (int)l);
+	}
+	return bytes;
+}
+
+void GLES2_Texture::setBytes(size_t bytes) {
+	if (m_owner) m_owner->textureBytes = m_owner->textureBytes - m_bytes + bytes;
+	m_bytes = bytes;
+}
+
 GLES2_Texture::GLES2_Texture(GLES2_Context* ctx, const String& filename) :
-	m_owner(ctx), m_id(0), m_width(1), m_height(1), m_loaded(false)
+	m_owner(ctx), m_id(0), m_width(1), m_height(1), m_loaded(false), m_bytes(0)
 {
 	if (m_owner) m_owner->registerTexture(this);
 	redbound::Image img;
 	std::string path = filename.c_str();
 	if (!redbound::loadImage(path, img)) {
-		fprintf(stderr, "[gles2] texture '%s': %s\n", path.c_str(), img.error.c_str());
+		fprintf(stderr, "GL: texture '%s': %s\n", path.c_str(), img.error.c_str());
 		createChecker();
 		++ctx->texturesFailed;
 		return;
 	}
-	m_width = img.levels[0].width;
-	m_height = img.levels[0].height;
+	checkGL("before texture upload");
+	redbound::scaleImage(img, ctx->textureScale);
+	const UploadFormat format = !ctx->texture16 ? UPLOAD_8888 : (!img.hasAlpha || redbound::isOpaque(img.levels[0])) ? UPLOAD_565 : UPLOAD_4444;
 	glGenTextures(1, &m_id);
 	glBindTexture(GL_TEXTURE_2D, m_id);
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-	const bool pot = isPow2(m_width) && isPow2(m_height);
-	const redbound::ImageLevel& last = img.levels.back();
-	const bool fullChain = img.levels.size() > 1 && last.width == 1 && last.height == 1;
-	const size_t uploadLevels = pot ? img.levels.size() : 1;
-	for (size_t l = 0; l < uploadLevels; ++l)
-		glTexImage2D(GL_TEXTURE_2D, (GLint)l, GL_RGBA, img.levels[l].width, img.levels[l].height, 0, GL_RGBA, GL_UNSIGNED_BYTE, &img.levels[l].rgba[0]);
+	bool pot = false, fullChain = false, outOfMemory = false;
+	size_t bytes = 0;
+	for (int attempt = 0; attempt < 2; ++attempt) {
+		m_width = img.levels[0].width;
+		m_height = img.levels[0].height;
+		pot = isPow2(m_width) && isPow2(m_height);
+		const redbound::ImageLevel& last = img.levels.back();
+		fullChain = img.levels.size() > 1 && last.width == 1 && last.height == 1;
+		bytes = uploadLevels(img, pot ? img.levels.size() : 1, format, outOfMemory);
+		if (!outOfMemory) break;
+		// The GPU is out of memory: every later texture goes in at half size,
+		// and this one is retried at half size once.
+		fprintf(stderr, "GL: out of memory at texture %s (%dx%d, %.1f MB loaded); halving textures from now on\n",
+		        baseName(path).c_str(), m_width, m_height, ctx->textureBytes / (1024.f * 1024.f));
+		ctx->textureScale = 2;
+		if (attempt == 1 || (m_width <= 1 && m_height <= 1)) break;
+		redbound::scaleImage(img, 2);
+	}
+	if (outOfMemory) {
+		glDeleteTextures(1, &m_id);
+		m_id = 0;
+		createChecker();
+		++ctx->texturesFailed;
+		return;
+	}
+	if (pot && !fullChain) bytes += bytes / 3;
+	setBytes(bytes);
+	printf("GL: texture %s %dx%d %s %u\n", baseName(path).c_str(), m_width, m_height, formatName(format), (unsigned)bytes);
 	if (pot) {
 		if (!fullChain) glGenerateMipmap(GL_TEXTURE_2D);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
@@ -70,12 +132,14 @@ GLES2_Texture::GLES2_Texture(GLES2_Context* ctx, const String& filename) :
 }
 
 GLES2_Texture::GLES2_Texture(GLES2_Context* ctx, int width, int height) :
-	m_owner(ctx), m_id(0), m_width(width), m_height(height), m_loaded(true)
+	m_owner(ctx), m_id(0), m_width(width), m_height(height), m_loaded(true), m_bytes(0)
 {
 	if (m_owner) m_owner->registerTexture(this);
 	glGenTextures(1, &m_id);
 	glBindTexture(GL_TEXTURE_2D, m_id);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0);
+	setBytes((size_t)width * height * 4);
+	printf("GL: texture (render target) %dx%d 8888 %u\n", width, height, (unsigned)m_bytes);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -99,6 +163,7 @@ void GLES2_Texture::createChecker() {
 }
 
 GLES2_Texture::~GLES2_Texture() {
+	setBytes(0);
 	if (m_owner) {
 		if (m_id) m_owner->releaseTarget(m_id);
 		m_owner->unregisterTexture(this);
@@ -139,7 +204,7 @@ static GLuint compileStage(GLenum type, const std::string& src, const std::strin
 	if (!ok) {
 		char log[4096];
 		glGetShaderInfoLog(s, sizeof(log), 0, log);
-		fprintf(stderr, "[gles2] error compilando %s:\n%s\n", label.c_str(), log);
+		fprintf(stderr, "GL: error compiling %s:\n%s\n", label.c_str(), log);
 		glDeleteShader(s);
 		return 0;
 	}
@@ -167,7 +232,7 @@ static bool linkProgram(const std::string& vs, const std::string& fs, const std:
 	if (!ok) {
 		char log[4096];
 		glGetProgramInfoLog(p, sizeof(log), 0, log);
-		fprintf(stderr, "[gles2] error enlazando %s:\n%s\n", label.c_str(), log);
+		fprintf(stderr, "GL: error linking %s:\n%s\n", label.c_str(), log);
 		glDeleteProgram(p);
 		return false;
 	}
@@ -228,6 +293,7 @@ static bool invert4(const float4x4& m, float4x4& out);
 GLES2_Context::GLES2_Context(int width, int height, PresentFunc present, void* user) :
 	currentPass(0), currentShader(0), time(0.f), fogRange(1e6f, 2e6f, 1e-6f, 0.f), fogColor(0.5f, 0.6f, 0.7f, 1.f),
 	texturesLoaded(0), texturesFailed(0), effectsLoaded(0), effectsFallback(0),
+	texture16(true), textureScale(1), maxTextureSize(0), textureBytes(0),
 	m_width(width), m_height(height), m_platformId(5), m_viewport(0, 0, width, height), m_proj(1.f),
 	m_present(present), m_presentUser(user), m_white(0), m_gray(0), m_currentTarget(0),
 	m_defaultFramebuffer(0), m_defaultFramebufferWidth(0), m_defaultFramebufferHeight(0)
@@ -239,6 +305,25 @@ GLES2_Context::GLES2_Context(int width, int height, PresentFunc present, void* u
 	glEnable(GL_DEPTH_TEST);
 	glDepthFunc(GL_LESS);
 	glViewport(0, 0, width, height);
+	GLint maxSize = 0;
+	glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxSize);
+	maxTextureSize = (int)maxSize;
+	static bool logged = false;
+	if (!logged) {
+		logged = true;
+		const char* renderer = (const char*)glGetString(GL_RENDERER);
+		const char* version = (const char*)glGetString(GL_VERSION);
+		const char* extensions = (const char*)glGetString(GL_EXTENSIONS);
+		printf("GL: renderer %s, version %s, GL_MAX_TEXTURE_SIZE %d\n", renderer ? renderer : "?", version ? version : "?", maxTextureSize);
+		printf("GL: extensions %s\n", extensions ? extensions : "?");
+	}
+}
+
+void GLES2_Context::configureTextures(bool sixteenBit, int scale) {
+	texture16 = sixteenBit;
+	textureScale = scale == 2 ? 2 : 1;
+	if (maxTextureSize > 0 && maxTextureSize < 2048) textureScale = 2;
+	printf("GL: textures %s, scale %d (GL_MAX_TEXTURE_SIZE %d)\n", texture16 ? "16-bit" : "32-bit", textureScale, maxTextureSize);
 }
 
 GLES2_Context::~GLES2_Context() {
@@ -312,7 +397,7 @@ GLES2_Effect* GLES2_Context::fallbackEffect() {
 		m_fallback->fallback = true;
 		GLES2_PassProgram p;
 		if (!linkProgram(FALLBACK_VS, FALLBACK_FS, "fallback", p)) {
-			fprintf(stderr, "[gles2] the fallback shader does not compile; check the GLES context\n");
+			fprintf(stderr, "GL: the fallback shader does not compile; check the GLES context\n");
 			abort();
 		}
 		m_fallback->techniqueNames.push_back("Default");
@@ -331,7 +416,7 @@ GLES2_Effect* GLES2_Context::loadEffect(const std::string& file, int flags) {
 	redbound::Effect fx;
 	std::vector<std::string> extra;
 	if (!redbound::parseEffect(file, extra, fx)) {
-		fprintf(stderr, "[gles2] effect '%s': %s (using fallback shader)\n", file.c_str(), fx.error.c_str());
+		fprintf(stderr, "GL: effect '%s': %s (using fallback shader)\n", file.c_str(), fx.error.c_str());
 		++effectsFallback;
 		return m_effects[k] = fallbackEffect();
 	}
@@ -353,8 +438,8 @@ GLES2_Effect* GLES2_Context::loadEffect(const std::string& file, int flags) {
 			if (!redbound::buildShaderSource(ep.vertexShaderPath, fx.defines, false, vs, err) ||
 			    !redbound::buildShaderSource(ep.pixelShaderPath, fx.defines, true, fs, err) ||
 			    !linkProgram(vs, fs, label, prog)) {
-				if (!err.empty()) fprintf(stderr, "[gles2] %s: %s\n", label.c_str(), err.c_str());
-				fprintf(stderr, "[gles2] effect '%s' failed; using fallback shader\n", file.c_str());
+				if (!err.empty()) fprintf(stderr, "GL: %s: %s\n", label.c_str(), err.c_str());
+				fprintf(stderr, "GL: effect '%s' failed; using fallback shader\n", file.c_str());
 				++effectsFallback;
 				return m_effects[k] = fallbackEffect();
 			}
@@ -375,7 +460,7 @@ Shader* GLES2_Context::createShader(const String& name, int flags) {
 	GLES2_Effect* e;
 	if (file.empty()) {
 		if (m_missingEffects.insert(name.c_str()).second)
-			fprintf(stderr, "[gles2] effect '%s' not found (using fallback shader)\n", name.c_str());
+			fprintf(stderr, "GL: effect '%s' not found (using fallback shader)\n", name.c_str());
 		++effectsFallback;
 		e = fallbackEffect();
 	} else {
@@ -467,7 +552,7 @@ void GLES2_Context::setRenderTarget(Texture* target) {
 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t->id(), 0);
 		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rt.depth);
 		const GLenum st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-		if (st != GL_FRAMEBUFFER_COMPLETE) fprintf(stderr, "[gles2] framebuffer incomplete (0x%04x)\n", st);
+		if (st != GL_FRAMEBUFFER_COMPLETE) fprintf(stderr, "GL: framebuffer incomplete (0x%04x)\n", st);
 		rt.w = t->width();
 		rt.h = t->height();
 	}
@@ -723,7 +808,7 @@ void GLES2_Shader::applyUniforms(const GLES2_PassProgram& p) {
 					std::string have;
 					for (std::map<std::string, Value>::const_iterator i = m_values.begin(); i != m_values.end(); ++i)
 						if (i->second.kind == Value::TEX) have += (have.empty() ? "" : ", ") + i->first;
-					fprintf(stderr, "[gles2] sampler '%s' has no texture in '%s' (material '%s' provides: %s)\n",
+					fprintf(stderr, "GL: sampler '%s' has no texture in '%s' (material '%s' provides: %s)\n",
 					        n.c_str(), baseName(m_fx->name).c_str(), m_name.c_str(), have.empty() ? "nothing" : have.c_str());
 				}
 			}
@@ -906,7 +991,7 @@ void GLES2_Primitive::render() {
 			static bool warned[VertexFormat::DT_SIZE] = { false };
 			if (!warned[dt]) {
 				warned[dt] = true;
-				fprintf(stderr, "[gles2] the shader uses %s but a primitive lacks it (format: %s)\n",
+				fprintf(stderr, "GL: the shader uses %s but a primitive lacks it (format: %s)\n",
 				        ATTRIB_NAMES[dt], vertexFormat().toString().c_str());
 			}
 		}

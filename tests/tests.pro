@@ -8,4 +8,6 @@ SUBDIRS += \
     test_player_input \
     test_audio_mix \
     test_file_utils \
+    test_image_convert \
+    test_frame_limiter \
     hgr_dump

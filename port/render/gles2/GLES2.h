@@ -44,7 +44,9 @@ private:
 	GLuint m_id;
 	int m_width, m_height;
 	bool m_loaded;
+	size_t m_bytes;
 	void createChecker();
+	void setBytes(size_t bytes);
 };
 
 class GLES2_CubeTexture : public CubeTexture {
@@ -212,6 +214,16 @@ public:
 	math::float4 fogRange;
 	math::float4 fogColor;
 	int texturesLoaded, texturesFailed, effectsLoaded, effectsFallback;
+
+	// Texture memory (graphics.texture_format / graphics.texture_scale).
+	// texture16: opaque textures upload as 565, the others as 4444.
+	// textureScale 2 halves every file texture; it is forced on when
+	// GL_MAX_TEXTURE_SIZE < 2048 or after a GL_OUT_OF_MEMORY.
+	void configureTextures(bool sixteenBit, int scale);
+	bool texture16;
+	int textureScale;
+	int maxTextureSize;
+	size_t textureBytes;
 	std::set<std::string> warnedSamplers;
 	GLuint whiteTexture();
 	GLuint grayTexture();

@@ -56,6 +56,8 @@ unsigned Ui::loadTexture(const std::string& png, int& w, int& h, std::vector<uns
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	w = l.width;
 	h = l.height;
+	// Kept at 32 bits and full size (HUD and menus stay sharp); not in the scene's texture total.
+	printf("GL: texture %s %dx%d 8888 %u (ui)\n", png.substr(png.find_last_of('/') + 1).c_str(), w, h, (unsigned)(w * h * 4));
 	if (rgbaOut) *rgbaOut = l.rgba;
 	return t;
 }

@@ -49,6 +49,7 @@ HEADERS += \
     $$PWD/app/AppContext.h \
     $$PWD/app/FadeOverlay.h \
     $$PWD/app/FileUtils.h \
+    $$PWD/app/FrameLimiter.h \
     $$PWD/app/Hud.h \
     $$PWD/app/LaunchOptions.h \
     $$PWD/app/LevelMenu.h \
@@ -68,6 +69,7 @@ SOURCES += \
     $$PWD/app/AmbientSounds.cpp \
     $$PWD/app/FadeOverlay.cpp \
     $$PWD/app/FileUtils.cpp \
+    $$PWD/app/FrameLimiter.cpp \
     $$PWD/app/Hud.cpp \
     $$PWD/app/LaunchOptions.cpp \
     $$PWD/app/LevelMenu.cpp \

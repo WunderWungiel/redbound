@@ -87,7 +87,10 @@ font is taken from the system (fontconfig on Linux, Roboto or Noto on Android) s
 | `general.check_updates` | `1` / `0`: look for a newer release at startup (default on) |
 | `graphics.vsync`, `graphics.fullscreen`, `graphics.show_fps` | `1` / `0` |
 | `graphics.render_scale` | `0.5` to `1`: the scene is drawn at this fraction of the window size and stretched; the HUD and menus stay sharp. Shaders that need the render size (the water reflection's `TEXEL_OFFSET`) receive the size of the scaled image |
-| `graphics.fps_limit` | `0` (unlimited), `30`, `60`, `120` |
+| `graphics.fps_limit` | `0` (unlimited), `30` (default), `60`, `120` |
+| `graphics.texture_format` | `16bit` (default: opaque textures as RGB565, the others as RGBA4444) or `32bit` (RGBA8888, twice the graphics memory) |
+| `graphics.texture_scale` | `1` (default) or `2` (every texture at half resolution, a quarter of the memory). The game uses `2` by itself when `GL_MAX_TEXTURE_SIZE` is below 2048, and for the rest of the level after a `GL_OUT_OF_MEMORY` |
+| `graphics.water_reflection` | `1` / `0`: draw the scene a second time for the reflection on water (default `0` on Symbian, `1` elsewhere) |
 
 The FPS counter draws the number with the game font and the "FPS" label with the menu font, because the original
 font only has the digits, `.`, `/`, `:`, `m` and `s` used by the HUD.

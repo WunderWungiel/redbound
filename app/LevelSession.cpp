@@ -3,6 +3,7 @@
 #include "Audio.h"
 #include "../port/overlay/Config.h"
 #include "FileUtils.h"
+#include "FrameLimiter.h"
 #include "GLES2.h"
 #include "Ui.h"
 #include "WaterReflection.h"
@@ -30,6 +31,7 @@
 #include <cstring>
 #include <dirent.h>
 #include <unistd.h>
+#include <QtCore/QtGlobal>
 
 namespace redbound {
 
@@ -93,6 +95,8 @@ void LevelSession::showLoadingScreen() {
 
 void LevelSession::loadScene() {
 	m_ctx = new gr::GLES2_Context(m_app.width, m_app.height, swapWindow, 0);
+	m_ctx->configureTextures(Config::get().str("graphics.texture_format", "16bit") != "32bit",
+	                         (int)Config::get().num("graphics.texture_scale", 1.f));
 	{
 		io::FileInputStream in(m_options.levelFile.c_str());
 		hgr::SceneInputStream header(&in);
@@ -577,19 +581,31 @@ SessionResult LevelSession::run() {
 		}
 	}
 	m_water.reset(new WaterReflection(m_ctx, m_scene));
+#ifdef Q_OS_SYMBIAN
+	const bool waterDefault = false; // a second scene pass at half size; too slow on Symbian GPUs
+#else
+	const bool waterDefault = true;
+#endif
+	m_water->enabled = Config::get().flag("graphics.water_reflection", waterDefault);
 	if (m_player.get()) {
 		m_waterQuery.water = m_water.get();
 		m_player->setWaterQuery(&m_waterQuery);
 	}
 	setupCamera();
+	printf("GL: textures total %.1f MB\n", m_ctx->textureBytes / (1024.f * 1024.f));
 	m_app.platform->setScreenSaverInhibited(true);
+	FrameLimiter limiter((int)Config::get().num("graphics.fps_limit", 30.f));
 	unsigned int last = m_app.platform->ticksMs();
+	// Perf: averages over 5 s of drawn frames (update, render, present, limiter sleep).
+	unsigned int perfStart = last, perfFrames = 0, perfUpdate = 0, perfRender = 0, perfPresent = 0, perfSleep = 0;
 	while (m_running) {
 		handleEvents();
 		if (!m_running) break;
 		// Hidden: no update, no drawing (Task 10 refines the background handling).
 		if (!m_app.platform->isActive()) {
 			last = m_app.platform->ticksMs();
+			perfStart = last;
+			perfFrames = perfUpdate = perfRender = perfPresent = perfSleep = 0;
 			continue;
 		}
 		switch (m_input.takeDeviceChange()) {
@@ -614,12 +630,12 @@ SessionResult LevelSession::run() {
 		const float dt = paused ? 0.f : realDt;
 		m_ctx->time += dt;
 		update(dt, realDt);
+		const unsigned int updated = m_app.platform->ticksMs();
 		render(realDt, paused, liveBlur);
-		const int fpsLimit = (int)Config::get().num("graphics.fps_limit", 0.f);
-		if (fpsLimit > 0) {
-			const unsigned int frameMs = 1000 / (unsigned int)fpsLimit, spent = m_app.platform->ticksMs() - now;
-			if (spent < frameMs) usleep((frameMs - spent) * 1000);
-		}
+		const unsigned int rendered = m_app.platform->ticksMs();
+		const unsigned int pause = limiter.sleepMs(rendered);
+		if (pause) usleep(pause * 1000);
+		const unsigned int slept = m_app.platform->ticksMs();
 		++m_frame;
 		if (!m_options.screenshot.empty() && m_frame >= (m_options.frames > 0 ? m_options.frames : 3)) {
 			printf(m_ctx->saveScreenshot(m_options.screenshot) ? "Screenshot: %s\n" : "Screenshot: could not save %s\n", m_options.screenshot.c_str());
@@ -630,6 +646,20 @@ SessionResult LevelSession::run() {
 			m_running = false;
 		}
 		m_ctx->present();
+		const unsigned int presented = m_app.platform->ticksMs();
+		++perfFrames;
+		perfUpdate += updated - now;
+		perfRender += rendered - updated;
+		perfSleep += slept - rendered;
+		perfPresent += presented - slept;
+		if (presented - perfStart >= 5000) {
+			const float n = (float)perfFrames;
+			printf("Perf: %.1f fps, frame %.1f ms (update %.1f, render %.1f, present %.1f, limiter %.1f), textures %.1f MB\n",
+			       perfFrames * 1000.f / (presented - perfStart), (presented - perfStart) / n, perfUpdate / n, perfRender / n,
+			       perfPresent / n, perfSleep / n, m_ctx->textureBytes / (1024.f * 1024.f));
+			perfStart = presented;
+			perfFrames = perfUpdate = perfRender = perfPresent = perfSleep = 0;
+		}
 	}
 	m_app.platform->setScreenSaverInhibited(false);
 	return m_result;

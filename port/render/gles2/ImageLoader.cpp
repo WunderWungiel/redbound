@@ -143,4 +143,52 @@ bool loadImage(const std::string& path, Image& img) {
 	return true;
 }
 
+void convertRgba8ToRgb565(const unsigned char* src, int pixels, unsigned short* dst) {
+	for (int i = 0; i < pixels; ++i, src += 4)
+		dst[i] = (unsigned short)(((src[0] >> 3) << 11) | ((src[1] >> 2) << 5) | (src[2] >> 3));
+}
+
+void convertRgba8ToRgba4444(const unsigned char* src, int pixels, unsigned short* dst) {
+	for (int i = 0; i < pixels; ++i, src += 4)
+		dst[i] = (unsigned short)(((src[0] >> 4) << 12) | ((src[1] >> 4) << 8) | ((src[2] >> 4) << 4) | (src[3] >> 4));
+}
+
+bool isOpaque(const ImageLevel& level) {
+	const size_t n = level.rgba.size();
+	for (size_t i = 3; i < n; i += 4)
+		if (level.rgba[i] != 255) return false;
+	return true;
+}
+
+static void halve(const ImageLevel& src, ImageLevel& dst) {
+	dst.width = std::max(1, src.width / 2);
+	dst.height = std::max(1, src.height / 2);
+	dst.rgba.resize((size_t)dst.width * dst.height * 4);
+	for (int y = 0; y < dst.height; ++y) {
+		const int y0 = std::min(src.height - 1, y * 2), y1 = std::min(src.height - 1, y * 2 + 1);
+		for (int x = 0; x < dst.width; ++x) {
+			const int x0 = std::min(src.width - 1, x * 2), x1 = std::min(src.width - 1, x * 2 + 1);
+			const uint8_t* a = &src.rgba[((size_t)y0 * src.width + x0) * 4];
+			const uint8_t* b = &src.rgba[((size_t)y0 * src.width + x1) * 4];
+			const uint8_t* c = &src.rgba[((size_t)y1 * src.width + x0) * 4];
+			const uint8_t* d = &src.rgba[((size_t)y1 * src.width + x1) * 4];
+			uint8_t* o = &dst.rgba[((size_t)y * dst.width + x) * 4];
+			for (int k = 0; k < 4; ++k) o[k] = (uint8_t)((a[k] + b[k] + c[k] + d[k] + 2) / 4);
+		}
+	}
+}
+
+void scaleImage(Image& img, int scale) {
+	if (scale != 2 || img.levels.empty()) return;
+	if (img.levels.size() > 1) {
+		img.levels.erase(img.levels.begin());
+		return;
+	}
+	ImageLevel half;
+	halve(img.levels[0], half);
+	img.levels[0].rgba.swap(half.rgba);
+	img.levels[0].width = half.width;
+	img.levels[0].height = half.height;
+}
+
 }
