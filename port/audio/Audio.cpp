@@ -154,6 +154,16 @@ Audio::ClipPtr Audio::load(const std::string& name) {
 		}
 	}
 	if (mp3) drmp3_free(pcm, 0); else drwav_free(pcm, 0);
+	int peak = 0;
+	double sumSq = 0.0;
+	for (size_t i = 0; i < clip->samples.size(); ++i) {
+		const int s = clip->samples[i];
+		peak = std::max(peak, s < 0 ? -s : s);
+		sumSq += (double)s * s;
+	}
+	const double rms = clip->samples.empty() ? 0.0 : std::sqrt(sumSq / clip->samples.size());
+	printf("Audio: loaded %s (%u Hz, %u ch, %d ms) peak %d rms %d\n", key.c_str(), rate, channels, (int)(outFrames * 1000 / RATE), peak,
+	       (int)rms);
 	m_cache[key] = clip;
 	return clip;
 }
