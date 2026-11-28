@@ -5,12 +5,12 @@
 #include "LaunchOptions.h"
 #include "LevelSession.h"
 #include "../port/launcher/Paths.h"
+#include "../port/platform/GameApplication.h"
 #include "../port/platform/GameWidget.h"
 #include "../port/platform/ImportPage.h"
 #include "../port/overlay/I18n.h"
 #include "../port/platform/Platform.h"
 #include <QtCore/QEventLoop>
-#include <QtGui/QApplication>
 #include <lang/Format.h>
 #include <lang/Throwable.h>
 #include <cstdio>
@@ -94,7 +94,7 @@ static bool waitForSurface(AppContext& app) {
 }
 
 int main(int argc, char** argv) {
-	QApplication qapp(argc, argv);
+	GameApplication qapp(argc, argv);
 	Log::init(userDataDir());
 	Config::get().load();
 	Config::get().applyToEnvironment();
@@ -115,6 +115,7 @@ int main(int argc, char** argv) {
 	widget->showFullScreen();
 	Platform& platform = Platform::instance();
 	platform.attach(widget);
+	qapp.setGameWidget(widget);
 	AppContext app(&platform, 0, 0);
 	int exitCode = 0;
 	if (waitForSurface(app)) {
@@ -130,13 +131,26 @@ int main(int argc, char** argv) {
 				exitCode = 2;
 				break;
 			}
+			if (result.reload) {
+				// The session is gone with all its GL objects; the same
+				// options load the level again from the start.
+				if (!platform.restoreContext()) {
+					fprintf(stderr, "GL: no context after a loss, exiting\n");
+					exitCode = 3;
+					break;
+				}
+				continue;
+			}
 			if (result.quit || result.next.empty()) break;
 			options.clearLevel();
 			options.parse(result.next);
 			printf("--- level change: %s%s%s ---\n", options.levelFile.c_str(), options.play ? " (play)" : "", options.menu ? " (menu)" : "");
 		}
 	}
+	// Quit (End key, menu, task switcher close) ends here: the session and
+	// its audio are already gone.
 	platform.setTiltEnabled(false);
+	qapp.setGameWidget(0);
 	platform.attach(0);
 	delete widget;
 	printf("App: exit %d\n", exitCode);

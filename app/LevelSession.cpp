@@ -360,6 +360,12 @@ void LevelSession::handleEvents() {
 			continue;
 		}
 		if (e.type == InputEvent::FOCUS_GAINED) {
+			if (m_app.platform->contextLost()) {
+				printf("GL: context lost, reloading level\n");
+				m_result.reload = true;
+				m_running = false;
+				return;
+			}
 			if (m_audio->paused()) {
 				m_audio->setPaused(false);
 				printf("App: back in the foreground, audio resumed\n");
@@ -601,7 +607,8 @@ SessionResult LevelSession::run() {
 	while (m_running) {
 		handleEvents();
 		if (!m_running) break;
-		// Hidden: no update, no drawing (Task 10 refines the background handling).
+		// Hidden: no update, no drawing, no swap; pollEvents waits up to
+		// 100 ms per turn while hidden.
 		if (!m_app.platform->isActive()) {
 			last = m_app.platform->ticksMs();
 			perfStart = last;
@@ -647,6 +654,12 @@ SessionResult LevelSession::run() {
 		}
 		m_ctx->present();
 		const unsigned int presented = m_app.platform->ticksMs();
+		// Graphics memory can run out while we are in front too (GOOM).
+		if (m_running && m_app.platform->swapFailed() && m_app.platform->contextLost()) {
+			printf("GL: context lost, reloading level\n");
+			m_result.reload = true;
+			m_running = false;
+		}
 		++perfFrames;
 		perfUpdate += updated - now;
 		perfRender += rendered - updated;

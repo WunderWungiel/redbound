@@ -8,7 +8,10 @@
 #include <QtGui/QTouchEvent>
 #include <stdio.h>
 #ifdef Q_OS_SYMBIAN
+#include <apgtask.h>
+#include <coemain.h>
 #include <e32std.h>
+#include <w32std.h>
 #endif
 
 namespace redbound {
@@ -52,7 +55,7 @@ static Key mapKey(int qtKey) {
 	}
 }
 
-GameWidget::GameWidget() : m_active(false), m_touchSeen(false), m_mouseDown(false), m_screenSaverTimer(0) {
+GameWidget::GameWidget() : m_active(false), m_quitQueued(false), m_touchSeen(false), m_mouseDown(false), m_screenSaverTimer(0) {
 	setAutoBufferSwap(false);
 	setAttribute(Qt::WA_AcceptTouchEvents);
 	setFocusPolicy(Qt::StrongFocus);
@@ -79,6 +82,8 @@ void GameWidget::push(InputEvent::Type type, float x, float y, int finger) {
 }
 
 void GameWidget::pushKey(QKeyEvent* ke, bool press) {
+	m_foreground.inputReceived();
+	updateActive();
 	const Key key = mapKey(ke->key());
 	if (key == KEY_NONE) return;
 	InputEvent e;
@@ -89,12 +94,48 @@ void GameWidget::pushKey(QKeyEvent* ke, bool press) {
 	m_queue.push_back(e);
 }
 
-void GameWidget::setActive(bool active) {
+void GameWidget::updateActive() {
+	const bool active = m_foreground.active();
 	if (active == m_active) return;
 	m_active = active;
 	printf("Window: %s\n", active ? "active" : "inactive");
 	push(active ? InputEvent::FOCUS_GAINED : InputEvent::FOCUS_LOST);
 	m_mouseDown = false;
+}
+
+void GameWidget::setAknForeground(bool on) {
+	m_foreground.setAknForeground(on);
+	updateActive();
+}
+
+void GameWidget::setVisibleOnScreen(bool on) {
+	m_foreground.setVisible(on);
+	updateActive();
+}
+
+void GameWidget::sendToBackground() {
+	printf("Window: sending the app to the background\n");
+#ifdef Q_OS_SYMBIAN
+	// QWidget::showMinimized() brought up the applications menu but left the
+	// game in front as far as Qt knew (Task 5 device run on the 808).
+	CCoeEnv* env = CCoeEnv::Static();
+	if (env) {
+		TApaTask task(env->WsSession());
+		task.SetWgId(env->RootWin().Identifier());
+		task.SendToBackground();
+	}
+#else
+	showMinimized();
+#endif
+	m_foreground.sentToBackground();
+	updateActive();
+}
+
+void GameWidget::requestQuit() {
+	if (m_quitQueued) return;
+	m_quitQueued = true;
+	printf("App: quit requested\n");
+	push(InputEvent::QUIT);
 }
 
 bool GameWidget::event(QEvent* e) {
@@ -104,6 +145,8 @@ bool GameWidget::event(QEvent* e) {
 	case QEvent::TouchUpdate:
 	case QEvent::TouchEnd: {
 		m_touchSeen = true;
+		m_foreground.inputReceived();
+		updateActive();
 		const QList<QTouchEvent::TouchPoint>& points = static_cast<QTouchEvent*>(e)->touchPoints();
 		for (int i = 0; i < points.size(); ++i) {
 			const QTouchEvent::TouchPoint& p = points.at(i);
@@ -143,11 +186,13 @@ bool GameWidget::event(QEvent* e) {
 		return true;
 	case QEvent::WindowActivate:
 	case QEvent::FocusIn:
-		setActive(true);
+		m_foreground.setQtActive(true);
+		updateActive();
 		break;
 	case QEvent::WindowDeactivate:
 	case QEvent::FocusOut:
-		setActive(false);
+		m_foreground.setQtActive(false);
+		updateActive();
 		break;
 	default:
 		break;
@@ -170,7 +215,7 @@ void GameWidget::paintGL() {}
 void GameWidget::closeEvent(QCloseEvent* e) {
 	// The session ends at its next poll; main() then deletes the widget.
 	e->ignore();
-	push(InputEvent::QUIT);
+	requestQuit();
 }
 
 void GameWidget::setScreenSaverInhibited(bool on) {
@@ -189,7 +234,9 @@ void GameWidget::timerEvent(QTimerEvent* e) {
 		return;
 	}
 #ifdef Q_OS_SYMBIAN
-	User::ResetInactivityTime();
+	// Only while in front: in the background it would keep the phone's
+	// screen on and unlocked for the other apps.
+	if (m_active) User::ResetInactivityTime();
 #endif
 }
 

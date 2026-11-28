@@ -1,4 +1,5 @@
 #pragma once
+#include "Foreground.h"
 #include "Input.h"
 #include <QtOpenGL/QGLWidget>
 #include <vector>
@@ -15,6 +16,13 @@ public:
 	void takeEvents(std::vector<InputEvent>& out);
 	bool active() const { return m_active; }
 	void setScreenSaverInhibited(bool on);
+	// Symbian signals forwarded by GameApplication::symbianEventFilter.
+	void setAknForeground(bool on);
+	void setVisibleOnScreen(bool on);
+	// The menu's task switcher button: sends the app to the background.
+	void sendToBackground();
+	// Ends the session at its next poll (End key, exit command, task switcher close).
+	void requestQuit();
 
 protected:
 	bool event(QEvent* e);
@@ -26,13 +34,15 @@ protected:
 
 private:
 	std::vector<InputEvent> m_queue;
+	Foreground m_foreground;
 	bool m_active;
+	bool m_quitQueued;
 	bool m_touchSeen;
 	bool m_mouseDown;
 	int m_screenSaverTimer;
 	void push(InputEvent::Type type, float x = 0.f, float y = 0.f, int finger = 0);
 	void pushKey(QKeyEvent* e, bool press);
-	void setActive(bool active);
+	void updateActive();
 };
 
 }

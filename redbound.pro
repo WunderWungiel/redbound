@@ -15,8 +15,13 @@ symbian {
     TARGET.EPOCSTACKSIZE = 0x14000
     TARGET.EPOCHEAPSIZE = 0x100000 0x4000000
     MMP_RULES += ALWAYS_BUILD_AS_ARM
+    # apgrfx/apparc/cone/ws32: TApaTask::SendToBackground (task switcher button).
     LIBS += -lhal \
-        -leuser
+        -leuser \
+        -lapgrfx \
+        -lapparc \
+        -lcone \
+        -lws32
     vendorinfo = "%{\"Redbound\"}" ":\"Redbound\""
     redbound_vendor.pkg_prerules = vendorinfo
     DEPLOYMENT += redbound_vendor
@@ -41,6 +46,8 @@ INCLUDEPATH += $$PWD/app \
 HEADERS += \
     $$PWD/port/platform/Input.h \
     $$PWD/port/platform/Platform.h \
+    $$PWD/port/platform/Foreground.h \
+    $$PWD/port/platform/GameApplication.h \
     $$PWD/port/platform/GameWidget.h \
     $$PWD/port/platform/ImportPage.h \
     $$PWD/port/audio/Audio.h \
@@ -62,6 +69,8 @@ HEADERS += \
 
 SOURCES += \
     $$PWD/port/platform/Platform.cpp \
+    $$PWD/port/platform/Foreground.cpp \
+    $$PWD/port/platform/GameApplication.cpp \
     $$PWD/port/platform/GameWidget.cpp \
     $$PWD/port/platform/ImportPage.cpp \
     $$PWD/port/audio/Audio.cpp \

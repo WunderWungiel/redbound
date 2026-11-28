@@ -28,8 +28,10 @@ class Ui;
 class WaterReflection;
 
 struct SessionResult {
-	SessionResult() : quit(false) {}
+	SessionResult() : quit(false), reload(false) {}
 	bool quit;
+	// The GL context was lost: run the same level again from the start.
+	bool reload;
 	std::vector<std::string> next;
 };
 

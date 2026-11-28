@@ -28,6 +28,15 @@ public:
 	void setScreenSaverInhibited(bool on);
 	// Sends the app to the background (the menu's task switcher button).
 	void minimize();
+	// True if the GL context is gone: a failed swap since the last check, the
+	// widget's context invalid, no current EGL context, or a context-lost
+	// error. Call after returning to the foreground.
+	bool contextLost();
+	// Cheap per-frame test: the last swap reported a lost context or surface.
+	bool swapFailed() const;
+	// Makes a new GL context when the old one is gone. True if a valid
+	// context is current afterwards.
+	bool restoreContext();
 private:
 	Platform();
 	~Platform();

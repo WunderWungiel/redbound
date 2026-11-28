@@ -10,4 +10,5 @@ SUBDIRS += \
     test_file_utils \
     test_image_convert \
     test_frame_limiter \
+    test_foreground \
     hgr_dump
