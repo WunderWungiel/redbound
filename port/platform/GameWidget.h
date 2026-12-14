@@ -23,6 +23,11 @@ public:
 	void sendToBackground();
 	// Ends the session at its next poll (End key, exit command, task switcher close).
 	void requestQuit();
+	// A quit was requested (End key, exit command, task switcher close).
+	bool quitQueued() const { return m_quitQueued; }
+	// Drops everything queued except QUIT (e.g. focus changes from showing a
+	// menu over the game) and resets the mouse state, as FOCUS_LOST does.
+	void dropQueuedEvents();
 
 protected:
 	bool event(QEvent* e);

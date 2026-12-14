@@ -1,6 +1,6 @@
 #include "I18nModel.h"
-#include "I18n.h"
-#include "Config.h"
+#include "../overlay/I18n.h"
+#include "../overlay/Config.h" // relative: the Symbian build finds ka3d's config.h first
 #include <QtCore/QVariant>
 #include <string>
 #include <utility>

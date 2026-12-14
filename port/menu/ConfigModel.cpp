@@ -1,5 +1,5 @@
 #include "ConfigModel.h"
-#include "Config.h"
+#include "../overlay/Config.h" // relative: the Symbian build finds ka3d's config.h first
 #include <algorithm>
 #include <cctype>
 #include <cmath>

@@ -138,6 +138,16 @@ void GameWidget::requestQuit() {
 	push(InputEvent::QUIT);
 }
 
+void GameWidget::dropQueuedEvents() {
+	std::vector<InputEvent> kept;
+	kept.reserve(m_queue.size());
+	for (size_t i = 0; i < m_queue.size(); ++i) {
+		if (m_queue[i].type == InputEvent::QUIT) kept.push_back(m_queue[i]);
+	}
+	m_queue.swap(kept);
+	m_mouseDown = false;
+}
+
 bool GameWidget::event(QEvent* e) {
 	const QEvent::Type t = e->type();
 	switch (t) {

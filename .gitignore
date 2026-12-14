@@ -1,4 +1,5 @@
 build*/
+build-qml/
 build-tests/
 third_party/ka3d/
 # Never commit files from the original game
