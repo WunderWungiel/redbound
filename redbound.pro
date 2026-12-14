@@ -43,9 +43,13 @@ include(redbound_core.pri)
 
 INCLUDEPATH += $$PWD/app \
     $$PWD/port/audio \
+    $$PWD/port/menu \
     $$PWD/port/platform
 
 HEADERS += \
+    $$PWD/port/menu/SettingKeys.h \
+    $$PWD/port/menu/ConfigModel.h \
+    $$PWD/port/menu/I18nModel.h \
     $$PWD/port/platform/Input.h \
     $$PWD/port/platform/Platform.h \
     $$PWD/port/platform/Foreground.h \
@@ -70,6 +74,9 @@ HEADERS += \
     $$PWD/app/SkyRenderer.h
 
 SOURCES += \
+    $$PWD/port/menu/SettingKeys.cpp \
+    $$PWD/port/menu/ConfigModel.cpp \
+    $$PWD/port/menu/I18nModel.cpp \
     $$PWD/port/platform/Platform.cpp \
     $$PWD/port/platform/Foreground.cpp \
     $$PWD/port/platform/GameApplication.cpp \
