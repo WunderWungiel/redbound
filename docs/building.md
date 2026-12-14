@@ -102,7 +102,8 @@ else the first one that can be written. The import screen looks for the `.deb` i
 
 ## Supported game packages
 
-The importer computes the SHA-256 of the chosen `.deb` and asks before keeping data from an unknown version. Known
+The importer computes the SHA-256 of the chosen `.deb` and asks before keeping data from an unknown version; until the answer, the data already
+in place is kept. Known
 versions are listed in `supportedPackageHashes()` in `port/launcher/DebImport.cpp`:
 
 | Package | SHA-256 |

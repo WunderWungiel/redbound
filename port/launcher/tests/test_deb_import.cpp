@@ -160,6 +160,31 @@ int main(int argc, char** argv) {
 		CHECK(!exists(dest + ".partial"));
 	}
 
+	printf("staged import keeps the old data until committed, and discard keeps it\n");
+	{
+		const std::string dest = work + "/staged";
+		CHECK(importDeb(deb, dest, 0).ok);
+		CHECK(writeFile(dest + "/data/old.txt", "old\n"));
+		DebImportResult r = extractDeb(deb, dest, 0);
+		CHECK(r.ok);
+		CHECK(exists(dest + "/data/old.txt"));
+		CHECK(gameDataPresent(dest + ".partial"));
+		discardDebImport(dest);
+		CHECK(!exists(dest + ".partial"));
+		CHECK(exists(dest + "/data/old.txt") && gameDataPresent(dest));
+
+		CHECK(extractDeb(deb, dest, 0).ok);
+		std::string error;
+		CHECK(commitDebImport(dest, error));
+		CHECK(error.empty());
+		CHECK(!exists(dest + "/data/old.txt") && gameDataPresent(dest));
+		CHECK(!exists(dest + ".partial"));
+
+		std::string missing;
+		CHECK(!commitDebImport(dest, missing) && !missing.empty());
+		CHECK(gameDataPresent(dest));
+	}
+
 	printf("rejects non-.deb files and packages without the game\n");
 	{
 		DebImportResult r = importDeb(work + "/game/data/bundles/original/level01.hgr", work + "/x", 0);

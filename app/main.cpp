@@ -134,6 +134,8 @@ int main(int argc, char** argv) {
 				// The import replaces the directory the game is chdir'ed into.
 				chdir(userDataDir().c_str());
 				PortMenuHost::instance().execImport(false);
+				// The End key during the import: quit now, without loading a level first.
+				if (widget->quitQueued()) break;
 				options.clearLevel();
 				const bool ready = useImportedData(options);
 				widget->showFullScreen();

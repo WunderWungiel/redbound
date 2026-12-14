@@ -24,7 +24,10 @@ ImportModel::ImportModel(I18nModel& i18n, bool firstRun, QObject* parent)
 	search();
 }
 
-ImportModel::~ImportModel() { stopWorker(); }
+ImportModel::~ImportModel() {
+	stopWorker();
+	if (m_waitingUnknown) discardDebImport(defaultGameDir());
+}
 
 void ImportModel::search() {
 	if (m_worker || m_waitingUnknown) return;
@@ -102,10 +105,9 @@ void ImportModel::onDone(bool ok, QString error, bool knownVersion) {
 void ImportModel::declineUnknown() {
 	m_waitingUnknown = false;
 	m_sha.clear();
-	// importDeb already put the data in place; take it away again.
-	const std::string data = defaultGameDir() + "/data";
-	const bool removed = removeDirectoryTree(data);
-	printf("Import: unknown version declined, %s %s\n", removed ? "removed" : "could not remove", data.c_str());
+	// The new files are still in <dest>.partial; the data in place stays.
+	discardDebImport(defaultGameDir());
+	printf("Import: unknown version declined, the data in place is kept\n");
 	m_error.clear();
 	emit stateChanged();
 }
@@ -118,6 +120,15 @@ void ImportModel::keepUnknown(bool keep) {
 	}
 	m_waitingUnknown = false;
 	m_sha.clear();
+	std::string error;
+	if (!commitDebImport(defaultGameDir(), error)) {
+		printf("Import: failed: %s\n", error.c_str());
+		m_error = m_i18n.t("import.failed");
+		m_error.replace(QString::fromLatin1("{error}"), QString::fromUtf8(error.c_str()));
+		emit stateChanged();
+		return;
+	}
+	printf("Import: unknown version kept\n");
 	emit stateChanged();
 	finish(true);
 }
@@ -140,6 +151,9 @@ void ImportModel::stopWorker() {
 	printf("Import: cancelling\n");
 	m_worker->cancel();
 	m_worker->wait();
+	// Finished before the cancel with an unknown version: nobody will answer for it.
+	const DebImportResult& r = m_worker->result();
+	if (r.ok && !r.knownVersion) discardDebImport(defaultGameDir());
 	delete m_worker; // a done() still queued for it is ignored by onDone (m_worker is 0)
 	m_worker = 0;
 }

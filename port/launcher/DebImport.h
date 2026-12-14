@@ -30,6 +30,15 @@ public:
 // "cancelled".
 DebImportResult importDeb(const std::string& debPath, const std::string& destDir, DebImportProgress* progress = 0);
 
+// importDeb in two steps, so the caller can ask before replacing anything.
+// extractDeb leaves the checked files in destDir + ".partial" and does not
+// touch destDir (on a failure or cancel the partial folder is removed).
+// commitDebImport then replaces destDir/data with them; discardDebImport
+// throws them away.
+DebImportResult extractDeb(const std::string& debPath, const std::string& destDir, DebImportProgress* progress = 0);
+bool commitDebImport(const std::string& destDir, std::string& error);
+void discardDebImport(const std::string& destDir);
+
 bool gameDataPresent(const std::string& destDir);
 
 const std::vector<std::string>& supportedPackageHashes();

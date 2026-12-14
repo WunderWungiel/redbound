@@ -7,7 +7,10 @@ ImportWorker::ImportWorker(const std::string& debPath, const std::string& destDi
 	: QThread(parent), m_deb(debPath), m_dest(destDir), m_cancel(0), m_files(0), m_percent(0) {}
 
 void ImportWorker::run() {
-	m_result = importDeb(m_deb, m_dest, this);
+	// An unknown version stays in <dest>.partial until the user answers
+	// (ImportModel::keepUnknown), so the data in place is not lost by asking.
+	m_result = extractDeb(m_deb, m_dest, this);
+	if (m_result.ok && m_result.knownVersion && !commitDebImport(m_dest, m_result.error)) m_result.ok = false;
 	emit done(m_result.ok, QString::fromUtf8(m_result.error.c_str()), m_result.knownVersion);
 }
 

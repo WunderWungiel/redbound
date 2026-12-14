@@ -363,6 +363,34 @@ bool readDeb(FILE* f, long long fileSize, const std::string& outDir, DebImportPr
 }  // namespace
 
 DebImportResult importDeb(const std::string& debPath, const std::string& destDir, DebImportProgress* progress) {
+	DebImportResult res = extractDeb(debPath, destDir, progress);
+	if (res.ok && !commitDebImport(destDir, res.error)) {
+		res.ok = false;
+		res.files = 0;
+		res.bytes = 0;
+	}
+	return res;
+}
+
+bool commitDebImport(const std::string& destDir, std::string& error) {
+	const std::string partial = destDir + ".partial";
+	if (!gameDataPresent(partial)) {
+		error = "No extracted data in " + partial + ".";
+		return false;
+	}
+	makeDirectories(destDir);
+	const std::string data = destDir + "/data";
+	const bool ok = removeDirectoryTree(data) && rename((partial + "/data").c_str(), data.c_str()) == 0;
+	if (!ok) error = "Could not move the imported data to " + data + ".";
+	removeDirectoryTree(partial);
+	return ok;
+}
+
+void discardDebImport(const std::string& destDir) {
+	removeDirectoryTree(destDir + ".partial");
+}
+
+DebImportResult extractDeb(const std::string& debPath, const std::string& destDir, DebImportProgress* progress) {
 	DebImportResult res;
 	FILE* f = fopen(debPath.c_str(), "rb");
 	if (!f) {
@@ -388,15 +416,7 @@ DebImportResult importDeb(const std::string& debPath, const std::string& destDir
 		res.error = "The package does not look like Bounce Evolution (game data missing).";
 		ok = false;
 	}
-	if (ok) {
-		makeDirectories(destDir);
-		const std::string data = destDir + "/data";
-		if (!removeDirectoryTree(data) || rename((partial + "/data").c_str(), data.c_str()) != 0) {
-			res.error = "Could not move the imported data to " + data + ".";
-			ok = false;
-		}
-	}
-	removeDirectoryTree(partial);
+	if (!ok) removeDirectoryTree(partial);
 	res.ok = ok;
 	if (!ok) {
 		res.files = 0;

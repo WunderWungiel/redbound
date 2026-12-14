@@ -144,11 +144,12 @@ Methods:
   ignored while busy or waiting for the unknown-version answer.
 - `chooseFile()` - opens the native file dialog titled `import.choose`
   starting at `F:/`, then calls `start()`.
-- `keepUnknown(keep)` - answers `unknownVersion()`. With `false` the imported
-  data is removed again and the screen stays open (status cleared); with
-  `true` the import finishes.
-- `leave()` - Quit/Back: cancels and waits for a running worker, then emits
-  `finished(false)`.
+- `keepUnknown(keep)` - answers `unknownVersion()`. Until then the new files
+  wait in `<data folder>.partial` and the data in place is untouched. With
+  `false` they are thrown away and the screen stays open (status cleared);
+  with `true` they replace the data and the import finishes.
+- `leave()` - Quit/Back: cancels and waits for a running worker, throws away
+  an unanswered unknown version, then emits `finished(false)`.
 
 Signals:
 
