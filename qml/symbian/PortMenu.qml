@@ -63,6 +63,7 @@ PageStackWindow {
             model: window.sectionTitles
             delegate: ListItem {
                 width: sectionList.width
+                height: Math.max(56, implicitHeight)
                 ListItemText {
                     anchors.fill: parent.paddingItem
                     role: "Title"

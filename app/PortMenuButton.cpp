@@ -66,8 +66,11 @@ void PortMenuButton::draw(Ui& ui) const {
 	int w = 0, h = 0;
 	const bool loaded = ui.imageSize(kImageName, w, h);
 	const float scale = loaded && w > 0 ? kButtonSize / (float)w : 1.f;
+	float buttonHeight = kButtonSize;
+	if (loaded && w > 0) buttonHeight = kButtonSize * h / (float)w;
 	const float x = (float)ui.width() - kMargin - kButtonSize;
-	ui.drawImage(kImageName, x, kMargin, kAlpha, scale);
+	const float y = (float)ui.height() - kMargin - buttonHeight;
+	ui.drawImage(kImageName, x, y, kAlpha, scale);
 }
 
 bool PortMenuButton::hit(const InputEvent& e, const Ui& ui, int width, int height) const {
@@ -75,11 +78,12 @@ bool PortMenuButton::hit(const InputEvent& e, const Ui& ui, int width, int heigh
 	const float scale = height > 0 ? height / 480.f : 1.f;
 	const float vx = e.x / scale, vy = e.y / scale;
 	const float vw = width > 0 ? width / scale : (float)ui.width();
+	const float vh = (float)ui.height();
 	int w = 0, h = 0;
 	float buttonHeight = kButtonSize;
 	if (ui.imageSize(kImageName, w, h) && w > 0) buttonHeight = kButtonSize * h / (float)w;
 	const float x = vw - kMargin - kButtonSize;
-	const float y = kMargin;
+	const float y = vh - kMargin - buttonHeight;
 	return vx >= x - kHitSlop && vx <= x + kButtonSize + kHitSlop &&
 	       vy >= y - kHitSlop && vy <= y + buttonHeight + kHitSlop;
 }

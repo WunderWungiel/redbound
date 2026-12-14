@@ -3,6 +3,7 @@
 #include "I18nModel.h"
 #include "Config.h"
 #include <QtCore/QCoreApplication>
+#include <QtCore/QObject>
 #include <QtCore/QString>
 #include <QtCore/QVariant>
 #include <QtCore/QVariantList>
@@ -10,6 +11,15 @@
 #include <cstdio>
 
 using namespace redbound;
+
+class SignalCounter : public QObject {
+	Q_OBJECT
+public:
+	SignalCounter() : count(0) {}
+	int count;
+public slots:
+	void bump() { ++count; }
+};
 
 static int failures = 0;
 
@@ -64,18 +74,20 @@ static void languages_start_with_auto() {
 	}
 }
 
-static void set_language_bumps_rev() {
-	printf("-- set_language_bumps_rev\n");
+static void set_language_switches_and_emits_rev_changed() {
+	printf("-- set_language_switches_and_emits_rev_changed\n");
 	Config config;
 	I18nModel model(config);
-	const int before = model.rev();
+	SignalCounter counter;
+	QObject::connect(&model, SIGNAL(revChanged()), &counter, SLOT(bump()));
+	expect(model.rev().isEmpty(), "rev is the empty string so + i18n.rev adds no visible text");
 	model.setLanguage("es");
-	expect(model.rev() == before + 1, "setLanguage bumps rev by 1");
+	expect(counter.count == 1, "setLanguage emits revChanged once");
+	expect(model.rev().isEmpty(), "rev stays empty after a language change");
 	expectStr(model.language(), QString::fromUtf8("es"), "language() returns es");
 	expectStr(model.t("button.continue"), QString::fromUtf8("Continuar"), "text switches to Spanish");
-	const int after = model.rev();
 	model.setLanguage("xx");
-	expect(model.rev() == after, "unknown code leaves rev unchanged");
+	expect(counter.count == 1, "unknown code does not emit revChanged");
 	expectStr(model.language(), QString::fromUtf8("es"), "unknown code leaves language unchanged");
 	expectStr(model.t("button.continue"), QString::fromUtf8("Continuar"), "unknown code leaves text unchanged");
 }
@@ -85,7 +97,9 @@ int main(int argc, char** argv) {
 	missing_key_falls_back_to_english();
 	tf_replaces_the_placeholder();
 	languages_start_with_auto();
-	set_language_bumps_rev();
+	set_language_switches_and_emits_rev_changed();
 	printf("%d failures\n", failures);
 	return failures ? 1 : 0;
 }
+
+#include "test_i18n_model.moc"

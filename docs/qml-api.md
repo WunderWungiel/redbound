@@ -16,8 +16,9 @@ Rules for QML in `qml/`:
   rotates the whole app, the game included.
 - Never write a default for a setting in QML: read it from `config`. Text is
   translated with `i18n.t("key") + i18n.rev` (or `i18n.tf("key", arg) + i18n.rev`);
-  the `+ i18n.rev` is what makes the binding follow a language change. Every key
-  used in `qml/` must exist in `assets/lang/en.lang`.
+  `i18n.rev` is always the empty string, so the `+` adds no text, and reading it
+  is what makes the binding follow a language change. Every key used in `qml/`
+  must exist in `assets/lang/en.lang`.
 - `ConfigModel` methods are `Q_INVOKABLE`, not properties: a binding that calls
   `config.value/flag/num/...` should also read `config.rev` to be re-evaluated
   when a setting changes. The shared rows below already do this.
@@ -57,8 +58,9 @@ Texts come from the existing `.lang` files (`assets/lang/`), so a key missing in
 another language falls back to English, and a key missing everywhere reads as
 the key name itself.
 
-- `rev` (int, read-only, NOTIFY `revChanged`) - goes up by 1 when
-  `setLanguage()` changes the language.
+- `rev` (string, read-only, NOTIFY `revChanged`) - always `""`; appended to
+  text bindings (`i18n.t("key") + i18n.rev`) to make them re-evaluate when
+  `setLanguage()` changes the language, without adding any visible text.
 - `language` (string, read-only, NOTIFY `revChanged`) - `"auto"` or the stored
   code, as in `general.language`.
 - `t(key)` - the UTF-8 text; `\n` in the `.lang` file is already a line break.
@@ -67,8 +69,8 @@ the key name itself.
   `"auto"` with `name` = `t("game.language_auto")`, then each code from
   `assets/lang/languages` with its `language.name`.
 - `setLanguage(code)` - `"auto"` or a known language code: stores
-  `general.language`, reloads the strings and bumps `rev`. An unknown code is
-  ignored.
+  `general.language`, reloads the strings and emits `revChanged`. An unknown
+  code is ignored.
 
 Writing `general.language` does not bump `config.rev`: it is not in the setting
 table (`I18nModel` owns it). `PortMenuHost` reports `"general.language"` in

@@ -41,9 +41,9 @@ Page {
                 key: "graphics.fps_limit"
                 label: i18n.t("graphics.fps_limit") + i18n.rev
                 choiceLabels: [
+                    i18n.t("graphics.fps_unlimited") + i18n.rev,
                     "30",
-                    "60",
-                    i18n.t("graphics.fps_unlimited") + i18n.rev
+                    "60"
                 ]
             }
             SettingSwitch {

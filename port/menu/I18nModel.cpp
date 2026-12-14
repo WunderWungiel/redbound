@@ -8,7 +8,7 @@
 
 namespace redbound {
 
-I18nModel::I18nModel(Config& config, QObject* parent) : QObject(parent), m_config(config), m_rev(0) {
+I18nModel::I18nModel(Config& config, QObject* parent) : QObject(parent), m_config(config) {
 	Strings::get().load(m_config.str("general.language", "auto"));
 }
 
@@ -59,7 +59,6 @@ void I18nModel::setLanguage(const QString& code) {
 	const std::string utf8 = code.toUtf8().constData();
 	m_config.set("general.language", utf8);
 	Strings::get().load(utf8);
-	++m_rev;
 	emit revChanged();
 }
 
@@ -67,8 +66,8 @@ QString I18nModel::language() const {
 	return QString::fromUtf8(m_config.str("general.language", "auto").c_str());
 }
 
-int I18nModel::rev() const {
-	return m_rev;
+QString I18nModel::rev() const {
+	return QString();
 }
 
 }
