@@ -37,6 +37,7 @@ Ui::Ui()
 Ui::~Ui() {
 	for (SheetMap::iterator s = m_sheets.begin(); s != m_sheets.end(); ++s) if (s->second.tex) glDeleteTextures(1, &s->second.tex);
 	for (FontMap::iterator f = m_fonts.begin(); f != m_fonts.end(); ++f) if (f->second.tex) glDeleteTextures(1, &f->second.tex);
+	for (ImageMap::iterator i = m_images.begin(); i != m_images.end(); ++i) if (i->second.tex) glDeleteTextures(1, &i->second.tex);
 	if (m_prog) glDeleteProgram(m_prog);
 	if (m_blurProg) glDeleteProgram(m_blurProg);
 	if (m_capTex) glDeleteTextures(1, &m_capTex);
@@ -44,7 +45,7 @@ Ui::~Ui() {
 
 unsigned Ui::loadTexture(const std::string& png, int& w, int& h, std::vector<unsigned char>* rgbaOut) {
 	Image im;
-	if (!loadImage(png, im) || im.levels.empty()) { fprintf(stderr, "ui: could not load %s\n", png.c_str()); return 0; }
+	if (!::redbound::loadImage(png, im) || im.levels.empty()) { fprintf(stderr, "ui: could not load %s\n", png.c_str()); return 0; }
 	const ImageLevel& l = im.levels[0];
 	GLuint t;
 	glGenTextures(1, &t);
@@ -112,6 +113,58 @@ bool Ui::loadFont(const std::string& datPath) {
 		if (g.right < g.left) { g.left = 0; g.right = -1; }
 	}
 	m_fonts[stem(datPath)] = f;
+	return true;
+}
+
+bool Ui::loadImage(const std::string& name, const std::string& pngPath) {
+	ImageMap::iterator old = m_images.find(name);
+	if (old != m_images.end() && old->second.tex) glDeleteTextures(1, &old->second.tex);
+	ImageEntry entry;
+	entry.path = pngPath;
+	Image im;
+	if (!::redbound::loadImage(pngPath, im) || im.levels.empty()) {
+		m_images[name] = entry;
+		return false;
+	}
+	const ImageLevel& l = im.levels[0];
+	GLuint t;
+	glGenTextures(1, &t);
+	glBindTexture(GL_TEXTURE_2D, t);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, l.width, l.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, &l.rgba[0]);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	entry.tex = t;
+	entry.w = l.width;
+	entry.h = l.height;
+	printf("GL: texture %s %dx%d 8888 %u (ui)\n", pngPath.substr(pngPath.find_last_of('/') + 1).c_str(), l.width, l.height,
+	       (unsigned)(l.width * l.height * 4));
+	m_images[name] = entry;
+	return true;
+}
+
+void Ui::drawImage(const std::string& name, float x, float y, float alpha, float scale) {
+	ImageMap::iterator it = m_images.find(name);
+	if (it == m_images.end()) return;
+	ImageEntry& image = it->second;
+	if (!image.tex) {
+		if (!image.logged) {
+			printf("UI: no image %s\n", image.path.c_str());
+			image.logged = true;
+		}
+		return;
+	}
+	quad(image.tex, image.w, image.h, 0, 0, image.w, image.h, x, y, image.w * scale, image.h * scale, alpha);
+}
+
+bool Ui::imageSize(const std::string& name, int& w, int& h) const {
+	w = 0;
+	h = 0;
+	ImageMap::const_iterator it = m_images.find(name);
+	if (it == m_images.end() || !it->second.tex) return false;
+	w = it->second.w;
+	h = it->second.h;
 	return true;
 }
 

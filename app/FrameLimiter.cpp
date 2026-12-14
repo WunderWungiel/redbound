@@ -4,6 +4,12 @@ namespace redbound {
 
 FrameLimiter::FrameLimiter(int fps) : m_period(fps > 0 ? 1000.0 / fps : 0.0), m_last(0.0), m_started(false) {}
 
+void FrameLimiter::setLimit(int fps) {
+	m_period = fps > 0 ? 1000.0 / fps : 0.0;
+	m_last = 0.0;
+	m_started = false;
+}
+
 unsigned FrameLimiter::sleepMs(unsigned nowMs) {
 	if (m_period <= 0.0) return 0;
 	const double now = nowMs, target = m_last + m_period;

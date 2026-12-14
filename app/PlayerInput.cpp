@@ -59,6 +59,12 @@ void PlayerInput::resetTouch() {
 	m_flickTime = 0.f;
 }
 
+void PlayerInput::reloadScheme() {
+	const std::string scheme = touchScheme();
+	resetTouch();
+	Platform::instance().setTiltEnabled(scheme == "accelerometer");
+}
+
 void PlayerInput::handleTouch(const InputEvent& e, int width, int height) {
 	if (e.type == InputEvent::FOCUS_LOST) {
 		resetTouch();

@@ -103,11 +103,34 @@ static void tilt_right_moves_right() {
 	check(in.takeDeviceChange() == PlayerInput::Device::None, "first device (tilt) is not reported as a change");
 }
 
+static void reload_scheme_switches_to_classic() {
+	printf("-- reload_scheme_switches_to_classic\n");
+	reset("modern");
+	PlayerInput in;
+	in.handleTouch(touch(InputEvent::TOUCH_BEGIN, 0, 100, 300), W, H);
+	fake::advanceTicks(33);
+	in.handleTouch(touch(InputEvent::TOUCH_MOVE, 0, 150, 200), W, H);
+	const PlayerCommand before = in.update(DT, W, H, true);
+	check(before.moveX != 0.f || before.moveY != 0.f, "the finger held before the reload moves the ball");
+	Config::get().set("controls.touch", "classic");
+	in.reloadScheme();
+	fake::advanceTicks(33);
+	const PlayerCommand released = in.update(DT, W, H, true);
+	check(released.moveX == 0.f && released.moveY == 0.f, "reloadScheme releases a finger that was down before the reload");
+	// Classic: a one-finger swipe moves forward (up on the screen).
+	in.handleTouch(touch(InputEvent::TOUCH_BEGIN, 0, 600, 350), W, H);
+	fake::advanceTicks(20);
+	in.handleTouch(touch(InputEvent::TOUCH_MOVE, 0, 600, 150), W, H);
+	const PlayerCommand swipe = in.update(DT, W, H, true);
+	check(swipe.moveY > 0.f, "a one-finger swipe moves forward in the classic scheme");
+}
+
 int main() {
 	double_tap_jumps();
 	focus_lost_releases_fingers();
 	keypad_8_moves_forward();
 	tilt_right_moves_right();
+	reload_scheme_switches_to_classic();
 	printf("%d failure(s)\n", failures);
 	return failures ? 1 : 0;
 }

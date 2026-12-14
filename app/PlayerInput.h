@@ -29,6 +29,7 @@ public:
 	// Touch events in pixels of a width x height surface. FOCUS_LOST releases every finger.
 	void handleTouch(const InputEvent& e, int width, int height);
 	void resetTouch();
+	void reloadScheme();
 	void requestRecalibration() { m_recalibrate = true; }
 	PlayerCommand update(float dt, int width, int height, bool controllable);
 private:

@@ -2,10 +2,12 @@
 #include "SceneTarget.h"
 #include "AmbientSounds.h"
 #include "FadeOverlay.h"
+#include "FrameLimiter.h"
 #include "Hud.h"
 #include "LaunchOptions.h"
 #include "LevelMenu.h"
 #include "PlayerInput.h"
+#include "PortMenuButton.h"
 #include "SceneSetup.h"
 #include "SkyRenderer.h"
 #include "BallController.h"
@@ -23,15 +25,18 @@ namespace hgr { class DefaultResourceManager; class Scene; class Camera; class D
 namespace redbound {
 
 struct AppContext;
+struct PortMenuResult;
 class Audio;
 class Ui;
 class WaterReflection;
 
 struct SessionResult {
-	SessionResult() : quit(false), reload(false) {}
+	SessionResult() : quit(false), reload(false), reimport(false) {}
 	bool quit;
 	// The GL context was lost: run the same level again from the start.
 	bool reload;
+	// Show the import screen and start again at the attract menu (Task 6).
+	bool reimport;
 	std::vector<std::string> next;
 };
 
@@ -71,7 +76,9 @@ private:
 	FadeOverlay m_fade;
 	Hud m_hud;
 	LevelMenu m_menu;
+	PortMenuButton m_portButton;
 	PlayerInput m_input;
+	FrameLimiter m_limiter;
 	std::vector<std::pair<P(hgr::ParticleSystem), float> > m_particles;
 	std::string m_boostParticles;
 	unsigned m_clearColor;
@@ -114,6 +121,8 @@ private:
 	void handleEvents();
 	bool handlePauseEvent(const InputEvent& e);
 	void pauseForBackground();
+	void openPortMenu();
+	void applyPortMenuResult(const PortMenuResult& result);
 	void handleMenuAction(MenuAction::Type action);
 	void handleDevKey(Key key);
 	void update(float dt, float realDt);

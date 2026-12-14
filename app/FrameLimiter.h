@@ -11,6 +11,8 @@ namespace redbound {
 class FrameLimiter {
 public:
 	explicit FrameLimiter(int fps);
+	// Changes the pacing and restarts the schedule.
+	void setLimit(int fps);
 	// Call once per frame when its work is done; returns how long to sleep.
 	unsigned sleepMs(unsigned nowMs);
 

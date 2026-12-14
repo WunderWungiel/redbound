@@ -117,6 +117,7 @@ int main(int argc, char** argv) {
 	platform.attach(widget);
 	qapp.setGameWidget(widget);
 	AppContext app(&platform, 0, 0);
+	app.widget = widget;
 	int exitCode = 0;
 	if (waitForSurface(app)) {
 		widget->makeCurrent();
@@ -141,7 +142,8 @@ int main(int argc, char** argv) {
 				}
 				continue;
 			}
-			if (result.quit || result.next.empty()) break;
+			// Task 6 replaces reimport with the QML import screen.
+			if (result.quit || result.reimport || result.next.empty()) break;
 			options.clearLevel();
 			options.parse(result.next);
 			printf("--- level change: %s%s%s ---\n", options.levelFile.c_str(), options.play ? " (play)" : "", options.menu ? " (menu)" : "");

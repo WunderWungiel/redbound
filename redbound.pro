@@ -38,6 +38,10 @@ symbian {
         assets/lang/pt.lang
     redbound_lang.path = !:/private/E5B0D3A1/assets/lang
     DEPLOYMENT += redbound_lang
+    # The gear on the pause screen (PortMenuButton.cpp).
+    redbound_ui.sources = assets/ui/settings.png
+    redbound_ui.path = !:/private/E5B0D3A1/assets/ui
+    DEPLOYMENT += redbound_ui
 }
 
 include(redbound_core.pri)
@@ -74,6 +78,7 @@ HEADERS += \
     $$PWD/app/LevelSession.h \
     $$PWD/app/Log.h \
     $$PWD/app/PlayerInput.h \
+    $$PWD/app/PortMenuButton.h \
     $$PWD/app/SceneSetup.h \
     $$PWD/app/SceneTarget.h \
     $$PWD/app/SkyRenderer.h
@@ -101,6 +106,7 @@ SOURCES += \
     $$PWD/app/LevelSession.cpp \
     $$PWD/app/Log.cpp \
     $$PWD/app/PlayerInput.cpp \
+    $$PWD/app/PortMenuButton.cpp \
     $$PWD/app/SceneSetup.cpp \
     $$PWD/app/SceneTarget.cpp \
     $$PWD/app/SkyRenderer.cpp \

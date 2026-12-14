@@ -7,6 +7,8 @@
 #include "GLES2.h"
 #include "Ui.h"
 #include "WaterReflection.h"
+#include "../port/menu/PortMenuApi.h"
+#include "../port/menu/PortMenuHost.h"
 #include "../port/platform/Platform.h"
 #include <hgr/Camera.h>
 #include <hgr/DefaultResourceManager.h>
@@ -39,6 +41,18 @@ static void swapWindow(void*) { Platform::instance().swapBuffers(); }
 
 static bool traceEnabled() { return getenv("REDBOUND_TRACE") != 0; }
 
+static bool hasChangedKey(const std::vector<std::string>& keys, const char* key) {
+	for (size_t i = 0; i < keys.size(); ++i)
+		if (keys[i] == key) return true;
+	return false;
+}
+
+static bool hasChangedAudioKey(const std::vector<std::string>& keys) {
+	for (size_t i = 0; i < keys.size(); ++i)
+		if (keys[i].compare(0, 6, "audio.") == 0) return true;
+	return false;
+}
+
 static void applyAudioSettings(Audio& audio) {
 	Config& c = Config::get();
 	audio.setMuted(c.flag("audio.mute", false));
@@ -60,7 +74,8 @@ static std::vector<std::string> levelArgs(const char* mode, const std::string& f
 bool LevelSession::WaterAdapter::surfaceAt(float x, float z, float& height) const { return water && water->surfaceAt(x, z, height); }
 
 LevelSession::LevelSession(AppContext& app, const LaunchOptions& options)
-    : m_app(app), m_options(options), m_hasUi(false), m_clearColor(0xFF6688AAu), m_running(true), m_results(false), m_needCapture(false),
+    : m_app(app), m_options(options), m_hasUi(false), m_limiter((int)Config::get().num("graphics.fps_limit", 30.f)),
+      m_clearColor(0xFF6688AAu), m_running(true), m_results(false), m_needCapture(false),
       m_completeTimer(0.f), m_boostWas(false), m_orientationLocked(false), m_fps(0.f), m_fpsTime(0.f), m_fpsFrames(0), m_freeFly(false),
       m_followGameCamera(true), m_helpersVisible(false), m_devCamera(-1), m_yaw(0.f), m_pitch(0.f), m_position(0, 200, -600), m_frame(0),
       m_baseFov(-1.f) {}
@@ -83,6 +98,7 @@ void LevelSession::showLoadingScreen() {
 		m_ui->loadFont(data + "/resources/localization/FONT_YELLOW.dat");
 	}
 	if (!m_hasUi) return;
+	m_portButton.load(*m_ui);
 	glViewport(0, 0, m_app.width, m_app.height);
 	glClearColor(1.f, 1.f, 1.f, 1.f);
 	glClear(GL_COLOR_BUFFER_BIT);
@@ -314,6 +330,44 @@ bool LevelSession::handlePauseEvent(const InputEvent& e) {
 	return true;
 }
 
+void LevelSession::openPortMenu() {
+	printf("Menu: opened from the pause screen\n");
+	const bool wasPaused = m_audio->paused();
+	m_audio->setPaused(true);
+	const PortMenuResult result = PortMenuHost::instance().exec(m_app.widget);
+	applyPortMenuResult(result);
+	m_audio->setPaused(wasPaused);
+	m_ui->clearCapture();
+	m_needCapture = true;
+}
+
+void LevelSession::applyPortMenuResult(const PortMenuResult& r) {
+	if (r.quit) {
+		m_result.quit = true;
+		m_running = false;
+	}
+	if (r.reimport) {
+		m_result.reimport = true;
+		m_running = false;
+	}
+	if (hasChangedAudioKey(r.changedKeys)) {
+		applyAudioSettings(*m_audio);
+		if (!m_menu.volumeOn()) m_audio->setMuted(true);
+	}
+	if (hasChangedKey(r.changedKeys, "controls.touch")) m_input.reloadScheme();
+	if (hasChangedKey(r.changedKeys, "graphics.fps_limit"))
+		m_limiter.setLimit((int)Config::get().num("graphics.fps_limit", 30.f));
+	if (hasChangedKey(r.changedKeys, "graphics.water_reflection"))
+		m_water->enabled = Config::get().flag("graphics.water_reflection", false);
+	if (hasChangedKey(r.changedKeys, "improvements.visible_sections")) Config::get().applyToEnvironment();
+	if (r.recalibrate) m_input.requestRecalibration();
+	if (m_running && m_app.platform->contextLost()) {
+		printf("GL: context lost, reloading level\n");
+		m_result.reload = true;
+		m_running = false;
+	}
+}
+
 void LevelSession::handleMenuAction(MenuAction::Type action) {
 	const std::string dir = m_options.levelDir();
 	switch (action) {
@@ -384,6 +438,10 @@ void LevelSession::handleEvents() {
 				m_app.height = h;
 				m_ctx->resize(w, h);
 			}
+			continue;
+		}
+		if (m_menu.isOpen() && m_hasUi && m_portButton.hit(e, *m_ui, m_app.width, m_app.height)) {
+			openPortMenu();
 			continue;
 		}
 		if (e.type == InputEvent::TOUCH_BEGIN) {
@@ -570,6 +628,7 @@ void LevelSession::render(float realDt, bool paused, bool liveBlur) {
 			ui.drawString("FONT", fps, ui.width() - 18.f, ui.height() - 22.f, 2, 1);
 		}
 		m_menu.draw(ui);
+		if (m_menu.isOpen()) m_portButton.draw(ui);
 		ui.end();
 	}
 	m_ctx->endScene();
@@ -600,7 +659,7 @@ SessionResult LevelSession::run() {
 	setupCamera();
 	printf("GL: textures total %.1f MB\n", m_ctx->textureBytes / (1024.f * 1024.f));
 	m_app.platform->setScreenSaverInhibited(true);
-	FrameLimiter limiter((int)Config::get().num("graphics.fps_limit", 30.f));
+	m_limiter.setLimit((int)Config::get().num("graphics.fps_limit", 30.f));
 	unsigned int last = m_app.platform->ticksMs();
 	// Perf: averages over 5 s of drawn frames (update, render, present, limiter sleep).
 	unsigned int perfStart = last, perfFrames = 0, perfUpdate = 0, perfRender = 0, perfPresent = 0, perfSleep = 0;
@@ -640,7 +699,7 @@ SessionResult LevelSession::run() {
 		const unsigned int updated = m_app.platform->ticksMs();
 		render(realDt, paused, liveBlur);
 		const unsigned int rendered = m_app.platform->ticksMs();
-		const unsigned int pause = limiter.sleepMs(rendered);
+		const unsigned int pause = m_limiter.sleepMs(rendered);
 		if (pause) usleep(pause * 1000);
 		const unsigned int slept = m_app.platform->ticksMs();
 		++m_frame;
