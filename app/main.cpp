@@ -5,12 +5,11 @@
 #include "LaunchOptions.h"
 #include "LevelSession.h"
 #include "../port/launcher/Paths.h"
+#include "../port/menu/PortMenuHost.h"
 #include "../port/platform/GameApplication.h"
 #include "../port/platform/GameWidget.h"
-#include "../port/platform/ImportPage.h"
 #include "../port/overlay/I18n.h"
 #include "../port/platform/Platform.h"
-#include <QtCore/QEventLoop>
 #include <lang/Format.h>
 #include <lang/Throwable.h>
 #include <cstdio>
@@ -54,21 +53,6 @@ static bool useImportedData(LaunchOptions& options) {
 	return true;
 }
 
-// Shown before the GL widget exists: the game's fonts and sprites come from
-// the import. True once data was imported.
-static bool runImportPage() {
-	printf("Import: no data in %s, showing the import screen\n", defaultGameDir().c_str());
-	ImportPage* page = new ImportPage;
-	QEventLoop loop;
-	QObject::connect(page, SIGNAL(finished(bool)), &loop, SLOT(quit()));
-	page->showFullScreen();
-	loop.exec();
-	const bool imported = page->imported();
-	page->hide();
-	delete page;
-	return imported;
-}
-
 // Task 0 FINDINGS: the first RESIZE can be portrait and is followed by the
 // landscape one once WA_LockLandscapeOrientation applies. Wait for w > h, or
 // take what there is after 3 s.
@@ -103,7 +87,10 @@ int main(int argc, char** argv) {
 	options.parse(std::vector<std::string>(argv + 1, argv + argc));
 	if (!options.importDeb.empty()) return importFromCommandLine(options.importDeb);
 	if (options.levelFile.empty() && !useImportedData(options)) {
-		if (!runImportPage() || !useImportedData(options)) {
+		// Shown before the GL widget exists: the game's fonts and sprites come
+		// from the import. True once data was imported.
+		printf("Import: no data in %s, showing the import screen\n", defaultGameDir().c_str());
+		if (!PortMenuHost::instance().execImport(true) || !useImportedData(options)) {
 			printf("App: exit without game data\n");
 			fflush(stdout);
 			return 0;
@@ -142,8 +129,29 @@ int main(int argc, char** argv) {
 				}
 				continue;
 			}
-			// Task 6 replaces reimport with the QML import screen.
-			if (result.quit || result.reimport || result.next.empty()) break;
+			if (result.reimport) {
+				widget->hide();
+				// The import replaces the directory the game is chdir'ed into.
+				chdir(userDataDir().c_str());
+				PortMenuHost::instance().execImport(false);
+				options.clearLevel();
+				const bool ready = useImportedData(options);
+				widget->showFullScreen();
+				widget->activateWindow();
+				widget->dropQueuedEvents();
+				if (platform.contextLost() && !platform.restoreContext()) {
+					fprintf(stderr, "GL: no context after a loss, exiting\n");
+					exitCode = 3;
+					break;
+				}
+				if (!ready) {
+					printf("App: exit without game data\n");
+					fflush(stdout);
+					break;
+				}
+				continue;
+			}
+			if (result.quit || result.next.empty()) break;
 			options.clearLevel();
 			options.parse(result.next);
 			printf("--- level change: %s%s%s ---\n", options.levelFile.c_str(), options.play ? " (play)" : "", options.menu ? " (menu)" : "");

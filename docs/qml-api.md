@@ -4,8 +4,9 @@ The port menu is Qt Quick 1.1 with Qt Quick Components for Symbian 1.1
 (`import QtQuick 1.1`, `import com.nokia.symbian 1.1`), in `qml/symbian/` and
 compiled into the binary through `qml.qrc`. `PortMenuHost` owns one
 `QDeclarativeView` and exposes three C++ objects to it as context properties:
-`config`, `i18n` and `portMenu`. Harmattan (Phase 3) adds another QML tree
-against the same contract.
+`config`, `i18n` and `portMenu`. While the import screen is up it also exposes
+`importer` (`ImportModel`). Harmattan (Phase 3) adds another QML tree against
+the same contract.
 
 Rules for QML in `qml/`:
 
@@ -114,6 +115,51 @@ Signals:
   task switcher close while the menu is open), with `result.quit = true`.
 - `recordsChanged()` - backs `recordsRev`.
 
+## `importer` - `ImportModel`
+
+Shown in `ImportWindow.qml` during the first-run import and after "Import
+another .deb" from the Game page. It runs the import on an `ImportWorker`
+thread and never touches widgets.
+
+Properties:
+
+- `candidates` (list of strings, read-only, NOTIFY `candidatesChanged`) - the
+  `.deb` files found by `findDebCandidates()`, in search order.
+- `busy` (bool, read-only, NOTIFY `stateChanged`) - true while the worker runs.
+- `files` (int, read-only, NOTIFY `stateChanged`) - files imported so far.
+- `percent` (int, read-only, NOTIFY `stateChanged`) - progress from 0 to 100.
+- `error` (string, read-only, NOTIFY `stateChanged`) - empty, or the last
+  failure's translated text (`import.failed` with `{error}` filled in).
+- `sha` (string, read-only, NOTIFY `stateChanged`) - SHA-256 of the package
+  while the unknown-version question is waiting for `keepUnknown()`, otherwise
+  empty.
+- `firstRun` (bool, constant) - true when there was no data yet: the toolbar
+  shows "Quit" (`import.quit`) instead of the back button (`import.back`).
+
+Methods:
+
+- `search()` - re-runs `findDebCandidates()`, logs `Import: ...` lines and
+  emits `candidatesChanged()`. The constructor calls it once.
+- `start(debPath)` - starts importing that `.deb` into `defaultGameDir()`;
+  ignored while busy or waiting for the unknown-version answer.
+- `chooseFile()` - opens the native file dialog titled `import.choose`
+  starting at `F:/`, then calls `start()`.
+- `keepUnknown(keep)` - answers `unknownVersion()`. With `false` the imported
+  data is removed again and the screen stays open (status cleared); with
+  `true` the import finishes.
+- `leave()` - Quit/Back: cancels and waits for a running worker, then emits
+  `finished(false)`.
+
+Signals:
+
+- `candidatesChanged()` - backs `candidates`.
+- `stateChanged()` - backs `busy`, `files`, `percent`, `error` and `sha`.
+- `unknownVersion()` - the package hash is not known; the QML opens a
+  `QueryDialog` with `import.unknown_version` (`{sha}` replaced by `sha`) and
+  calls `keepUnknown()` with the answer.
+- `finished(bool imported)` - the import succeeded (`true`) or the user left
+  (`false`); backs `imported()`.
+
 ## `PortMenuHost`
 
 `PortMenuHost::instance().exec(GameWidget* game)` creates the view on first
@@ -139,8 +185,27 @@ The QML root exposes `reset()` (pop to the section list), `openSection(index)`
 and `back()` (pop a page, or `portMenu.close()` on the section list) for the
 host and `qml_check`.
 
+`PortMenuHost::instance().execImport(bool firstRun)` shows
+`qrc:/qml/symbian/ImportWindow.qml` in the same view and keeps its
+`WA_LockLandscapeOrientation` and graphics system. It creates an
+`ImportModel(firstRun)` and puts it in the context as `importer`, shows the
+view full screen and blocks in a `QEventLoop` until `importer.finished()`.
+A 100 ms timer watches `GameWidget::quitQueued()` (End key, exit command)
+and calls `importer.leave()`; on the first run, where there is no game widget
+yet, a close event on the view does the same. It hides the view, clears the
+`importer` context property and sets the source back to `PortMenu.qml` before
+returning `true` when data was imported. It does not show or hide the game
+widget (main does that around it).
+
 ## QML files in `qml/symbian/`
 
+- `ImportWindow.qml` - `PageStackWindow` for the import screen: title and
+  explanation, the found `.deb` rows (`ListItem`, at least 56 px, the selected
+  one marked), the "no .deb" note, a `ProgressBar` and progress text while
+  busy, the failure text, Import / Choose file / Search again buttons, the
+  `game.section_language` selector, and the unknown-version `QueryDialog`.
+  Its toolbar button is "Quit" on the first run and the stock `toolbar-back`
+  with `import.back` otherwise; both call `importer.leave()`.
 - `PortMenu.qml` - `PageStackWindow` (`showStatusBar: false`, `showToolBar:
   true`) whose first page is a `ListView` of the six sections in `tab.*`
   order: Game, Controls, Graphics, Audio, Improvements, About. The bottom

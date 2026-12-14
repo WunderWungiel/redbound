@@ -129,3 +129,4 @@ import.progress = Importing... {n} files
 import.unknown_version = Unknown package version (SHA-256 {sha}); it may not work correctly. Keep the imported data?
 import.failed = Could not import: {error}
 import.quit = Quit
+import.back = Back

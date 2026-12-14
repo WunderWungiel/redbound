@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/">
         <file>qml/symbian/PortMenu.qml</file>
+        <file>qml/symbian/ImportWindow.qml</file>
         <file>qml/symbian/SettingSwitch.qml</file>
         <file>qml/symbian/SettingSlider.qml</file>
         <file>qml/symbian/SettingChoice.qml</file>

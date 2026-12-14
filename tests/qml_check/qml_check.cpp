@@ -7,6 +7,7 @@
 #include "Config.h"
 #include "ConfigModel.h"
 #include "I18nModel.h"
+#include "ImportModel.h"
 #include "PortMenuApi.h"
 #include <QtCore/QDir>
 #include <QtCore/QDirIterator>
@@ -280,12 +281,14 @@ static void runtimeChecks() {
 	ConfigModel configModel(config);
 	I18nModel i18nModel(config);
 	PortMenuApi api;
+	ImportModel importModel(i18nModel, true);
 
 	QDeclarativeEngine engine;
 	QDeclarativeContext* context = engine.rootContext();
 	context->setContextProperty("config", &configModel);
 	context->setContextProperty("i18n", &i18nModel);
 	context->setContextProperty("portMenu", &api);
+	context->setContextProperty("importer", &importModel);
 
 	QStringList urls;
 	QDirIterator it(":/qml", QStringList() << "*.qml", QDir::Files, QDirIterator::Subdirectories);
@@ -299,6 +302,7 @@ static void runtimeChecks() {
 	view.rootContext()->setContextProperty("config", &configModel);
 	view.rootContext()->setContextProperty("i18n", &i18nModel);
 	view.rootContext()->setContextProperty("portMenu", &api);
+	view.rootContext()->setContextProperty("importer", &importModel);
 	view.setSource(QUrl("qrc:/qml/symbian/PortMenu.qml"));
 	reportErrors("PortMenu.qml", view.errors());
 	QObject* root = view.rootObject();
@@ -321,6 +325,18 @@ static void runtimeChecks() {
 		QCoreApplication::processEvents();
 	}
 	view.setSource(QUrl());
+
+	QDeclarativeView importView;
+	importView.setResizeMode(QDeclarativeView::SizeRootObjectToView);
+	importView.resize(640, 360);
+	importView.rootContext()->setContextProperty("config", &configModel);
+	importView.rootContext()->setContextProperty("i18n", &i18nModel);
+	importView.rootContext()->setContextProperty("portMenu", &api);
+	importView.rootContext()->setContextProperty("importer", &importModel);
+	importView.setSource(QUrl("qrc:/qml/symbian/ImportWindow.qml"));
+	reportErrors("ImportWindow.qml", importView.errors());
+	if (!importView.rootObject()) fail("ImportWindow.qml: no root object");
+	importView.setSource(QUrl());
 }
 
 int main(int argc, char** argv) {

@@ -59,12 +59,13 @@ HEADERS += \
     $$PWD/port/menu/I18nModel.h \
     $$PWD/port/menu/PortMenuApi.h \
     $$PWD/port/menu/PortMenuHost.h \
+    $$PWD/port/menu/ImportModel.h \
     $$PWD/port/platform/Input.h \
     $$PWD/port/platform/Platform.h \
     $$PWD/port/platform/Foreground.h \
     $$PWD/port/platform/GameApplication.h \
     $$PWD/port/platform/GameWidget.h \
-    $$PWD/port/platform/ImportPage.h \
+    $$PWD/port/platform/ImportWorker.h \
     $$PWD/port/audio/Audio.h \
     $$PWD/port/audio/MixerDevice.h \
     $$PWD/app/AmbientSounds.h \
@@ -89,11 +90,12 @@ SOURCES += \
     $$PWD/port/menu/I18nModel.cpp \
     $$PWD/port/menu/PortMenuApi.cpp \
     $$PWD/port/menu/PortMenuHost.cpp \
+    $$PWD/port/menu/ImportModel.cpp \
     $$PWD/port/platform/Platform.cpp \
     $$PWD/port/platform/Foreground.cpp \
     $$PWD/port/platform/GameApplication.cpp \
     $$PWD/port/platform/GameWidget.cpp \
-    $$PWD/port/platform/ImportPage.cpp \
+    $$PWD/port/platform/ImportWorker.cpp \
     $$PWD/port/audio/Audio.cpp \
     $$PWD/port/audio/MixerDevice.cpp \
     $$PWD/app/AmbientSounds.cpp \

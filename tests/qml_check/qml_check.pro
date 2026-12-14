@@ -16,6 +16,8 @@ HEADERS += ../../port/menu/SettingKeys.h \
     ../../port/menu/ConfigModel.h \
     ../../port/menu/I18nModel.h \
     ../../port/menu/PortMenuApi.h \
+    ../../port/menu/ImportModel.h \
+    ../../port/platform/ImportWorker.h \
     ../../port/overlay/Config.h \
     ../../port/overlay/I18n.h
 SOURCES += qml_check.cpp \
@@ -23,6 +25,8 @@ SOURCES += qml_check.cpp \
     ../../port/menu/ConfigModel.cpp \
     ../../port/menu/I18nModel.cpp \
     ../../port/menu/PortMenuApi.cpp \
+    ../../port/menu/ImportModel.cpp \
+    ../../port/platform/ImportWorker.cpp \
     ../../port/overlay/Config.cpp \
     ../../port/overlay/I18n.cpp
 include(../../launcher.pri)
