@@ -145,11 +145,11 @@ host and `qml_check`.
   true`) whose first page is a `ListView` of the six sections in `tab.*`
   order: Game, Controls, Graphics, Audio, Improvements, About. The bottom
   toolbar has the stock `toolbar-back` button: it pops a page, or closes the
-  menu ("Continue") on the section list. Tasks 4 and 5 add the real section
-  pages: `ControlsPage.qml`, `GraphicsPage.qml`, `AudioPage.qml`,
-  `ImprovementsPage.qml`, and (Task 5) `GamePage.qml` and `AboutPage.qml`. Each
-  page is pushed with `pageStack.push(Qt.resolvedUrl(...))` and has its own
-  `ToolBarLayout` back button that pops the page.
+  menu ("Continue") on the section list. The section pages are
+  `GamePage.qml`, `ControlsPage.qml`, `GraphicsPage.qml`, `AudioPage.qml`,
+  `ImprovementsPage.qml` and `AboutPage.qml`. Each page is pushed with
+  `pageStack.push(Qt.resolvedUrl(...))` and has its own `ToolBarLayout` back
+  button that pops the page.
 
 Shared setting rows (one file each, touch-sized: at least 56 px high, label on
 the left, control on the right). They take `label` as already-translated text,

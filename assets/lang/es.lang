@@ -11,6 +11,7 @@ tab.about = Acerca de
 button.continue = Continuar
 button.quit_game = Salir del juego
 button.quit = Salir
+button.cancel = Cancelar
 
 game.welcome = Elige tu paquete de Bounce Evolution (.deb) para empezar.
 game.section_data = Datos del juego
@@ -20,6 +21,7 @@ game.data_missing = Sin importar
 game.folder = Carpeta
 game.choose_deb = Elegir .deb...
 game.import_another = Importar otro .deb...
+game.reimport_confirm = El juego se cierra y se abre la pantalla de importación. Tus datos actuales se conservan hasta que una nueva importación se complete.
 game.picker_title = Elige el .deb de Bounce Evolution
 game.picker_waiting = Esperando el archivo...
 game.picker_failed = No se pudo abrir el selector de archivos.

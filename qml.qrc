@@ -10,5 +10,7 @@
         <file>qml/symbian/GraphicsPage.qml</file>
         <file>qml/symbian/AudioPage.qml</file>
         <file>qml/symbian/ImprovementsPage.qml</file>
+        <file>qml/symbian/GamePage.qml</file>
+        <file>qml/symbian/AboutPage.qml</file>
     </qresource>
 </RCC>

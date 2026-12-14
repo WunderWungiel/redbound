@@ -29,7 +29,9 @@ PageStackWindow {
     function openSection(index) {
         if (index < 0 || index >= sectionTitles.length)
             return
-        if (index == 1)
+        if (index == 0)
+            pageStack.push(Qt.resolvedUrl("GamePage.qml"))
+        else if (index == 1)
             pageStack.push(Qt.resolvedUrl("ControlsPage.qml"))
         else if (index == 2)
             pageStack.push(Qt.resolvedUrl("GraphicsPage.qml"))
@@ -38,7 +40,7 @@ PageStackWindow {
         else if (index == 4)
             pageStack.push(Qt.resolvedUrl("ImprovementsPage.qml"))
         else
-            pageStack.push(sectionPage, { sectionIndex: index })
+            pageStack.push(Qt.resolvedUrl("AboutPage.qml"))
     }
 
     function back() {
@@ -71,29 +73,6 @@ PageStackWindow {
                     text: modelData
                 }
                 onClicked: window.openSection(index)
-            }
-        }
-    }
-
-    // Placeholder pages for the sections whose real pages come in Task 5
-    // (Game and About): title only.
-    Component {
-        id: sectionPage
-
-        Page {
-            id: sectionRoot
-            property int sectionIndex: 0
-            orientationLock: PageOrientation.LockLandscape
-            tools: ToolBarLayout {
-                ToolButton {
-                    iconSource: "toolbar-back"
-                    onClicked: window.back()
-                }
-            }
-
-            Label {
-                anchors.centerIn: parent
-                text: window.sectionTitles[sectionRoot.sectionIndex]
             }
         }
     }
