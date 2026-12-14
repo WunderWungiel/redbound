@@ -24,13 +24,21 @@ Then from **cmd or PowerShell** (not Git Bash: the Symbian `env.bat` and sbsv2 e
 
 ```bat
 build_tests.bat
+check_qml.bat
 build_symbian.bat
 ```
 
 - `build_tests.bat` builds `tests\tests.pro` in `build-tests\` with Qt 4.8.1 MinGW (`-std=gnu++98`), runs every
   `test_*.exe`, and ends with `=== Tests OK ===` or `=== Tests FAILED ===`. The tests cover the game core (physics,
   triggers, rails), the `.deb` importer, touch and tilt input (with a fake platform), the audio mixer, texture
-  conversion, the frame limiter and the foreground logic. `hgr_dump` is built too, for inspecting `.hgr` scenes.
+  conversion, the frame limiter, the foreground logic and the port menu's settings and language models. `hgr_dump` is
+  built too, for inspecting `.hgr` scenes.
+- `check_qml.bat` builds `tests\qml_check` in `build-qml\` and runs it, and ends with `=== QML OK ===` or
+  `=== QML FAILED ===`. It uses the Qt 4.7.4 MinGW of the **Qt Simulator** (`C:\QtSDK\Simulator\Qt\mingw`, part of
+  the Qt SDK), which has `com.nokia.symbian 1.1`. It loads every file in `qml.qrc` and pushes every menu page, and
+  fails on a component error, a QML warning, a `.qml` missing from `qml.qrc`, a `Page` without
+  `orientationLock: PageOrientation.LockLandscape`, or a text key missing from `en.lang`. The desktop tests and the
+  Symbian compiler never read the QML, so run it after any change under `qml/`.
 - `build_symbian.bat [release|debug] [unsigned]` calls `C:\QtSDK\Symbian\SDKs\Symbian3Qt474\env.bat`, runs
   `qmake -spec symbian-sbsv2`, `make <conf>-gcce` and `make sis`, and ends with `=== Build OK ===` and the package
   name:
@@ -43,6 +51,9 @@ build_symbian.bat
   repository root. The generated files (`Makefile*`, `bld.inf`, `*.mmp`, `*.pkg`, `*.rss`, `*.loc`, `*.mk`,
   `moc_*.cpp`, `qrc_*.cpp`, `*.sis`, `*.sisx`) are ignored by git. The desktop harness can shadow build and uses
   `build-tests\`.
+- **QML:** every file under `qml/` is listed in `qml.qrc`, which compiles it into the binary; nothing is deployed
+  next to the executable. `make` only tracks `qml.qrc`, not the files it lists, so both `check_qml.bat` and
+  `build_symbian.bat` delete the generated `qrc_qml.cpp` to have it written again.
 - **Editing `.pro` and `.pri` files:** each `SOURCES`/`HEADERS` entry goes on its own line, every line but the last
   ends with ` \`, and there is never a literal `\n` in the file. Check with `grep -nF '\n' *.pro *.pri`.
 - The sources are split into `.pri` files: `game/game.pri` (core), `ka3d.pri` (the engine), `redbound_image.pri`
@@ -59,12 +70,14 @@ build_symbian.bat
 - `redbound.exe`, with an 80 KB stack (`0x14000`) and a heap of 1 to 64 MB.
 - The icon, `platforms/symbian/icon.svg` (SVG Tiny 1.2, made from `assets/icons/icon.svg`; Tiny 1.2 has no arc
   command in paths, so arcs are written as cubic curves). The menu shows the name *Redbound*.
+- The gear for the pause screen, `assets/ui/settings.png`, in `!:/private/E5B0D3A1/assets/ui/`.
 - The languages, `assets/lang/*`, in `!:/private/E5B0D3A1/assets/lang/`, where `port/overlay/I18n.cpp` looks next
   to the executable. A `lang/` folder in the data folder is searched first, so languages can be added or changed
   without reinstalling.
 
-The package does not depend on the Qt and QtMobility `.sis` files: Anna and Belle have them; on Symbian^3 install
-the Qt 4.7.4 and QtMobility 1.2 runtimes from the Qt SDK first.
+The package declares a dependency on Qt Quick Components for Symbian 1.1 (UID `0x200346DE`, added by
+`CONFIG += qt-components`). It does not depend on the Qt and QtMobility `.sis` files: Anna and Belle have them; on
+Symbian^3 install the Qt 4.7.4 and QtMobility 1.2 runtimes from the Qt SDK first.
 
 ## Debugging on the phone
 

@@ -28,8 +28,8 @@ The project follows Git Flow:
 ## Pull requests
 
 - Keep each pull request focused on one change.
-- Build without warnings in `app/` and `port/`, and make sure `build_tests.bat` ends with `=== Tests OK ===` and
-  `build_symbian.bat` with `=== Build OK ===` (see `docs/building.md`).
+- Build without warnings in `app/` and `port/`, and make sure `build_tests.bat` ends with `=== Tests OK ===`,
+  `check_qml.bat` with `=== QML OK ===` and `build_symbian.bat` with `=== Build OK ===` (see `docs/building.md`).
 - Test on at least one real device and describe what you checked.
 - Code, identifiers, messages and documentation are written in English. The code has no comments: explain design
   decisions in `docs/` instead.
@@ -52,6 +52,16 @@ The project follows Git Flow:
 - Log lines are English and start with a `Component:` prefix (`Audio:`, `GL:`, `Import:`...).
 - In `.pro`/`.pri` files, each `SOURCES`/`HEADERS` entry goes on its own line, every line but the last ends with
   ` \`, and there is never a literal `\n`.
+
+## QML rules
+
+- Every `.qml` file (and image) is listed in `qml.qrc`.
+- `docs/qml-api.md` is the contract between C++ and QML: change it together with either side.
+- Text is written as `i18n.t("key") + i18n.rev` (or `i18n.tf("key", arg) + i18n.rev`), so it follows a language
+  change. New keys go in `en.lang` and `es.lang` at least.
+- Settings are read with `config.value/flag/num`; QML never states a default. Keys, defaults and ranges are in
+  `port/menu/SettingKeys.cpp`.
+- Every `Page` sets `orientationLock: PageOrientation.LockLandscape`.
 
 ## AI assisted contributions
 

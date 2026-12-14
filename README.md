@@ -53,13 +53,15 @@ Redbound was written with the help of **Claude** (Anthropic). The original binar
 
 **Added by the port**
 - Import screen: Redbound finds your `.deb` on the phone, or lets you choose it, then extracts and verifies it (SHA-256).
+- A port menu (Qt Quick), opened with the gear on the pause screen: every setting, the level 2 records, the language
+  and importing another `.deb`.
 - Touch controls (two schemes), the accelerometer, phone keypads and keyboards, and vibration where the N900 vibrated.
 - 16-bit textures and an optional half resolution, so level 1 fits in the graphics memory of Symbian phones.
 - Pause in the background: calls, the task switcher and the screen lock pause the game and the audio.
 - Fixes: the butterfly is animated during play, Bounce's eyes are hidden behind foliage, transparency sorting.
 
-> **Phase 1:** this version has no port menu yet. Settings are edited by hand in `config.ini` (see below, and
-> [`docs/port-menu.md`](docs/port-menu.md) for the keys). The port menu comes back, built with Qt Quick, in Phase 2.
+The port menu needs **Qt Quick Components for Symbian 1.1**. The `.sis` declares it as a dependency: if the phone
+refuses the installation for that reason, install the components from the Qt SDK first.
 
 ---
 
@@ -80,10 +82,10 @@ The Linux, Windows and Android versions (1.2.0, SDL2) are on the `master` branch
 | Input | How it works |
 | :--- | :--- |
 | **Touch** | Modern (default): the left half is a virtual stick, the right half turns the camera. Classic: one finger swipes to move and holding still turns the camera toward that side. A double tap jumps in both |
-| **Accelerometer** *(experimental)* | `controls.touch=accelerometer`: tilt to move (like the N900), shake to jump |
+| **Accelerometer** *(experimental)* | Chosen in the port menu: tilt to move (like the N900), shake to jump |
 | **Phone keypad** | 8/2/4/6 move, 5 or 0 jump |
 | **Keyboard** (E7, Bluetooth) | W/S or arrows move, A/D or arrows turn, Space jumps |
-| **Vibration** | Where the original N900 vibrated (`controls.vibration`) |
+| **Vibration** | Where the original N900 vibrated; can be turned off |
 
 ---
 
@@ -112,7 +114,7 @@ Everything lives in one folder: `F:/Redbound` (the mass memory on phones such as
 | File | Contents |
 | :--- | :--- |
 | `data/` | The imported game data |
-| `config.ini` | Settings (Phase 1: edit by hand, for example `graphics.show_fps=1`) |
+| `config.ini` | Settings, written by the port menu ([keys](docs/port-menu.md#configuration-file)) |
 | `level2.scores` | Level 2 records |
 | `redbound.log`, `redbound.previous.log` | The log of this run and of the previous one; attach it to bug reports |
 
@@ -134,7 +136,7 @@ Everything lives in one folder: `F:/Redbound` (the mass memory on phones such as
 | **Pause** (original menu) | Tap the top left corner | Menu key, P |
 | **Close the pause menu** | Tap outside the buttons | Menu key, P, Back |
 
-The pause menu also has a button that sends Redbound to the background. See [`docs/controls.md`](docs/controls.md)
+The pause menu also has a button that sends Redbound to the background, and a gear that opens the port menu. See [`docs/controls.md`](docs/controls.md)
 for details.
 
 ---
@@ -169,9 +171,10 @@ produces `redbound-1.2.0-symbian-unsigned.sis`.
 | :--- | :--- |
 | `app/` | The game: level session, input, level menu, HUD, sky, launch options, frame limiter |
 | `game/` | Platform independent core: trigger interpreter and actions, ball physics, rails, with unit tests |
-| `port/` | Platform layer: Qt platform facade and import screen, scene world and ball controller, OpenGL ES 2 renderer, audio, 2D UI, config and languages, `.deb` importer |
+| `port/` | Platform layer: Qt platform facade, port menu and import screen (C++ side), scene world and ball controller, OpenGL ES 2 renderer, audio, 2D UI, config and languages, `.deb` importer |
+| `qml/symbian/` | The port menu and import screen (Qt Quick) |
 | `platforms/symbian/` | The `.sis` icon (SVG Tiny 1.2) |
-| `assets/` | Files shipped with the game: languages (`lang/`), icon sources |
+| `assets/` | Files shipped with the game: languages (`lang/`), the menu gear (`ui/`), icon sources |
 | `tests/` | Desktop test harness (qmake, Qt 4.8.1 MinGW) and its support code |
 | `scripts/` | `setup-ka3d.sh` (clones and patches KA3D) |
 | `tools/` | Development tools: `hgr-dump` (scene inspector), `pvr2png` (texture converter), binary analysis scripts |
@@ -187,7 +190,8 @@ produces `redbound-1.2.0-symbian-unsigned.sis`.
 | [`docs/building.md`](docs/building.md) | Building, testing and packaging the Symbian version |
 | [`docs/architecture.md`](docs/architecture.md) | Modules, program flow, level sessions, audio, 2D interface |
 | [`docs/controls.md`](docs/controls.md) | Input devices, control schemes, touch and accelerometer in detail |
-| [`docs/port-menu.md`](docs/port-menu.md) | Configuration keys, adding languages, the 1.2.0 port menu |
+| [`docs/port-menu.md`](docs/port-menu.md) | The port menu, configuration keys, adding languages |
+| [`docs/qml-api.md`](docs/qml-api.md) | The contract between the C++ side and the QML |
 | [`docs/gameplay.md`](docs/gameplay.md) | Ball physics, camera, level 1 and the level 2 rail mode |
 | [`docs/level-format.md`](docs/level-format.md) | The `.hgr` levels, user properties, triggers and their 88 actions |
 | [`docs/rendering.md`](docs/rendering.md) | OpenGL ES 2 renderer, effects, lightmaps, water, sky, KA3D patch |

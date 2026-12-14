@@ -6,18 +6,20 @@
 app/        the game: one LevelSession per level, input, menus, HUD, frame limiter
   |
 port/       platform layer on top of KA3D
-  platform/   Qt facade: GameApplication, GameWidget (QGLWidget), Platform, Foreground, ImportPage
+  platform/   Qt facade: GameApplication, GameWidget (QGLWidget), Platform, Foreground, ImportWorker
+  menu/       port menu and import screen: PortMenuHost and the objects the QML sees
   game/       SceneWorld (actions that touch the scene), BallController (player, camera, rails, shadows)
   render/     GLES2 backend (KA3D gr::Context implementation), effect parser, PVR loader, water reflection
   audio/      mixer (dr_wav / dr_mp3) played through QAudioOutput, music through QMediaPlayer
   ui/         2D sprites and bitmap fonts from the original .dat sheets
-  overlay/    config.ini and languages (the 1.2.0 port menu is not ported yet)
+  overlay/    config.ini and languages
   launcher/   .deb importer, SHA-256, data and search paths
   |
 game/       platform independent: Trigger interpreter, Actions, ball Physics, RailTrack (unit tested)
   |
 KA3D        third_party/ka3d with third_party/ka3d-patches applied: scene graph, .hgr loader, math, particles
 
+qml/symbian/         the port menu and import screen (Qt Quick 1.1)
 platforms/symbian/   the .sis icon
 ```
 
@@ -28,12 +30,13 @@ qmake project, `redbound.pro`, put together from `.pri` files (see `building.md`
 ## Program flow
 
 `app/main.cpp` creates the `GameApplication` (a `QApplication` that also filters Symbian window server events),
-opens the log, loads `config.ini` and the language. Without imported data it shows the `ImportPage`, a plain
-QWidget screen whose import runs in a `QThread` and reports progress through `DebImportProgress`. Then it creates
+opens the log, loads `config.ini` and the language. Without imported data it shows the import screen
+(`PortMenuHost::execImport`), whose import runs in a `QThread` (`ImportWorker`) and reports progress through
+`DebImportProgress`. Then it creates
 the `GameWidget`, shows it full screen in landscape, waits for the landscape surface and runs one `LevelSession`
-per level. A session ends by quitting, by requesting another level (`--play level02.hgr`, `--menu level01.hgr`), or
-by asking for a reload after the GL context was lost; the next session runs in the same process with the same
-widget.
+per level. A session ends by quitting, by requesting another level (`--play level02.hgr`, `--menu level01.hgr`), by
+asking for a reload after the GL context was lost, or by asking to import another `.deb`; the next session runs in
+the same process with the same widget.
 
 `LevelSession::run`:
 
@@ -71,6 +74,29 @@ reload: `main` restores the context and loads the same level again from the star
 commands reach `GameApplication::symbianEventFilter` and end the game through a `QUIT` event. While a level runs, a
 timer resets the inactivity timer so the screen saver does not start.
 
+## Port menu
+
+A tap on the gear (`app/PortMenuButton`, drawn while the original level menu is open) makes the session call
+`PortMenuHost::exec`. The host owns one `QDeclarativeView`, created on first use and kept for the session. It hides
+the game widget, shows the view full screen as its own window and runs a nested `QEventLoop`, so the game loop is
+blocked: nothing is drawn or swapped and the audio stays paused until the menu closes. A 100 ms timer watches
+`GameWidget::quitQueued()`, so the End key or a close from the task switcher still quits. Opening or closing the view
+sends no Avkon foreground event, only window visibility changes, so the host drops the focus events the game widget
+queued meanwhile.
+
+The QML sees only C++ objects that never touch GL: `config` (`ConfigModel`, over `Config` and the table in
+`SettingKeys`), `i18n` (`I18nModel`) and `portMenu` (`PortMenuApi`), plus `importer` (`ImportModel`) on the import
+screen. See `qml-api.md`.
+
+When the menu closes, the host saves `config.ini` and returns a `PortMenuResult` with the changed keys and the
+requested actions, and `LevelSession::applyPortMenuResult` applies them (audio gains, touch scheme, frame limit,
+water reflection, level sections, recalibration, quit, re-import). If the GL context was lost under the menu, the
+level reloads as after a background loss. For a re-import the session ends, `main` hides the game widget, shows the
+import screen and then starts again at the attraction demo.
+
+Every QML `Page` locks landscape: a page's default orientation lock lets the sensor rotate the whole app, the game
+included.
+
 ## Input
 
 `PlayerInput` merges the keyboard and phone keypad, touch gestures and the accelerometer into a `PlayerCommand`.
@@ -79,7 +105,7 @@ which the player rotates). `controls.touch` picks the touch scheme: `modern`, `c
 level 2 only the sideways component is used. See `controls.md`.
 
 Pause (the original level menu) opens with the menu key, P, or the top left corner; in the attraction demo any tap
-opens it. Tapping outside the buttons resumes.
+opens it. Tapping outside the buttons resumes. The gear on that screen opens the port menu.
 
 ## Audio
 

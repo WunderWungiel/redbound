@@ -96,7 +96,7 @@ Methods:
 - `close()` - closes the menu and returns to the paused game.
 - `quitGame()` - closes the menu and asks the session to quit.
 - `reimport()` - closes the menu and asks the session to end and show the
-  import screen (Task 6).
+  import screen.
 - `recalibrate()` - marks `PortMenuResult::recalibrate` for the accelerometer;
   the menu stays open (the page shows an `InfoBanner`).
 - `records()` - level 2 records in metres, best first, as a list of ints

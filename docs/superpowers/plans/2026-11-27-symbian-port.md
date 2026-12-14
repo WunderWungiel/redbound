@@ -355,7 +355,8 @@ Task 5 device run (808): level 1 runs, but slowly. Measure here first (the `Perf
 
 ## Phase 2 (its own plan, written after Phase 1 is on the device): port menu in Qt Quick
 
-Outline only, for the next plan:
+Planned and built from `2026-12-14-symbian-port-menu.md`, which replaces this outline where they differ (the menu
+opens from a gear on the pause screen, for example). Original outline:
 
 - `qml/symbian/PortMenu.qml` and its pages (Game, Controls, Graphics, Audio, Improvements, Language, About), using `com.nokia.symbian 1.1`, compiled in through `qml.qrc`. `PortMenuView : QDeclarativeView`, with a C++ `ConfigModel` and `I18n` exposed as context properties. A `docs/qml-api.md` contract, as in Symbisend.
 - Open it with Esc/Back, `KEY_MENU` held for 1 s, or a three-finger tap. The game pauses. Then either hide the `GameWidget` and show the view in the same top-level `QStackedWidget`, or put the view over it. Decide with a spike that checks whether hiding the `QGLWidget` loses the context or graphics memory on the N8.

@@ -29,6 +29,8 @@ call C:\QtSDK\Symbian\SDKs\Symbian3Qt474\env.bat
 pushd "%ROOT%"
 
 qmake.exe redbound.pro -r -spec symbian-sbsv2 "CONFIG+=%CONF%" || goto :fail
+:: make only tracks qml.qrc, not the files it lists, so always regenerate the resource.
+if exist qrc_qml.cpp del qrc_qml.cpp
 make %CONF%-gcce -w || goto :fail
 
 if exist redbound.sis del redbound.sis

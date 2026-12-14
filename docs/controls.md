@@ -1,7 +1,7 @@
 # Controls
 
 Touch, the phone keypad and keyboards work at the same time; the touch scheme, including the experimental
-accelerometer, is chosen with `controls.touch` in `config.ini` (Phase 1 has no port menu). `app/PlayerInput.cpp`
+accelerometer, is chosen in the [port menu](port-menu.md) (`controls.touch`). `app/PlayerInput.cpp`
 merges all devices into one command per frame.
 
 ## Schemes
@@ -25,7 +25,7 @@ Space, 5, 0 or Select jump.
 
 ## Touch
 
-The touch scheme is `controls.touch` in `config.ini`: `modern` (the default), `classic` or `accelerometer`.
+The touch scheme is `controls.touch`: `modern` (the default), `classic` or `accelerometer`.
 
 - **Modern**: a finger landing on the left half is a virtual stick for movement (it starts where the finger lands:
   radius 14 % of the screen height, 8 % dead zone, with a response curve so small movements are fine and large ones
@@ -66,7 +66,8 @@ fixed. Tilting is always relative to where the camera looks.
 | Resume | Menu key, P, Back | tap outside the buttons |
 | Close the results card | Select | tap |
 
-The pause menu also has a button that sends the game to the background, like the task switcher.
+The pause menu also has a button that sends the game to the background, like the task switcher, and a gear in the
+bottom right corner that opens the [port menu](port-menu.md).
 
 ## Vibration
 
