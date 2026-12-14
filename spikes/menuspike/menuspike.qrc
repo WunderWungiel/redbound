@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/">
+        <file>Menu.qml</file>
+    </qresource>
+</RCC>
