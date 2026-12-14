@@ -29,7 +29,16 @@ PageStackWindow {
     function openSection(index) {
         if (index < 0 || index >= sectionTitles.length)
             return
-        pageStack.push(sectionPage, { sectionIndex: index })
+        if (index == 1)
+            pageStack.push(Qt.resolvedUrl("ControlsPage.qml"))
+        else if (index == 2)
+            pageStack.push(Qt.resolvedUrl("GraphicsPage.qml"))
+        else if (index == 3)
+            pageStack.push(Qt.resolvedUrl("AudioPage.qml"))
+        else if (index == 4)
+            pageStack.push(Qt.resolvedUrl("ImprovementsPage.qml"))
+        else
+            pageStack.push(sectionPage, { sectionIndex: index })
     }
 
     function back() {
@@ -65,8 +74,8 @@ PageStackWindow {
         }
     }
 
-    // Placeholder section pages for this task: title only. Tasks 4 and 5
-    // replace these with the real pages.
+    // Placeholder pages for the sections whose real pages come in Task 5
+    // (Game and About): title only.
     Component {
         id: sectionPage
 

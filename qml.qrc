@@ -6,5 +6,9 @@
         <file>qml/symbian/SettingChoice.qml</file>
         <file>qml/symbian/SettingHeading.qml</file>
         <file>qml/symbian/SettingNote.qml</file>
+        <file>qml/symbian/ControlsPage.qml</file>
+        <file>qml/symbian/GraphicsPage.qml</file>
+        <file>qml/symbian/AudioPage.qml</file>
+        <file>qml/symbian/ImprovementsPage.qml</file>
     </qresource>
 </RCC>

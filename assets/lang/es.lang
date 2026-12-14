@@ -78,6 +78,15 @@ graphics.render_scale = Escala de resolución
 graphics.fps_limit = Límite de FPS
 graphics.fps_unlimited = Sin límite
 graphics.show_fps = Mostrar FPS
+graphics.water_reflection = Reflejo en el agua
+graphics.section_textures = Texturas
+graphics.texture_format = Formato de texturas
+graphics.texture_16bit = 16 bits
+graphics.texture_32bit = 32 bits
+graphics.texture_scale = Resolución de texturas
+graphics.texture_full = Completa
+graphics.texture_half = Mitad
+graphics.next_level = Se aplica al empezar un nivel
 
 audio.section = Sonido
 audio.section_music = Música

@@ -78,6 +78,15 @@ graphics.render_scale = Render scale
 graphics.fps_limit = FPS limit
 graphics.fps_unlimited = Unlimited
 graphics.show_fps = Show FPS
+graphics.water_reflection = Water reflection
+graphics.section_textures = Textures
+graphics.texture_format = Texture format
+graphics.texture_16bit = 16-bit
+graphics.texture_32bit = 32-bit
+graphics.texture_scale = Texture resolution
+graphics.texture_full = Full
+graphics.texture_half = Half
+graphics.next_level = Applies when a level starts
 
 audio.section = Sound
 audio.section_music = Music
