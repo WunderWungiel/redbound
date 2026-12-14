@@ -2,6 +2,7 @@
 #include "AppContext.h"
 #include "Audio.h"
 #include "../port/overlay/Config.h"
+#include "../port/menu/SettingKeys.h"
 #include "FileUtils.h"
 #include "FrameLimiter.h"
 #include "GLES2.h"
@@ -55,12 +56,12 @@ static bool hasChangedAudioKey(const std::vector<std::string>& keys) {
 
 static void applyAudioSettings(Audio& audio) {
 	Config& c = Config::get();
-	audio.setMuted(c.flag("audio.mute", false));
-	audio.setMasterVolume(c.num("audio.volume", 1.f));
-	audio.setMusicMuted(c.flag("audio.music_mute", false));
-	audio.setMusicVolume(c.num("audio.music_volume", 1.f));
-	audio.setSoundsMuted(c.flag("audio.sounds_mute", false));
-	audio.setSoundsVolume(c.num("audio.sounds_volume", 1.f));
+	audio.setMuted(settingFlag(c, "audio.mute"));
+	audio.setMasterVolume(settingNum(c, "audio.volume"));
+	audio.setMusicMuted(settingFlag(c, "audio.music_mute"));
+	audio.setMusicVolume(settingNum(c, "audio.music_volume"));
+	audio.setSoundsMuted(settingFlag(c, "audio.sounds_mute"));
+	audio.setSoundsVolume(settingNum(c, "audio.sounds_volume"));
 }
 
 static std::vector<std::string> levelArgs(const char* mode, const std::string& file) {
@@ -74,7 +75,7 @@ static std::vector<std::string> levelArgs(const char* mode, const std::string& f
 bool LevelSession::WaterAdapter::surfaceAt(float x, float z, float& height) const { return water && water->surfaceAt(x, z, height); }
 
 LevelSession::LevelSession(AppContext& app, const LaunchOptions& options)
-    : m_app(app), m_options(options), m_hasUi(false), m_limiter((int)Config::get().num("graphics.fps_limit", 30.f)),
+    : m_app(app), m_options(options), m_hasUi(false), m_limiter((int)settingNum(Config::get(), "graphics.fps_limit")),
       m_clearColor(0xFF6688AAu), m_running(true), m_results(false), m_needCapture(false),
       m_completeTimer(0.f), m_boostWas(false), m_orientationLocked(false), m_fps(0.f), m_fpsTime(0.f), m_fpsFrames(0), m_freeFly(false),
       m_followGameCamera(true), m_helpersVisible(false), m_devCamera(-1), m_yaw(0.f), m_pitch(0.f), m_position(0, 200, -600), m_frame(0),
@@ -111,8 +112,8 @@ void LevelSession::showLoadingScreen() {
 
 void LevelSession::loadScene() {
 	m_ctx = new gr::GLES2_Context(m_app.width, m_app.height, swapWindow, 0);
-	m_ctx->configureTextures(Config::get().str("graphics.texture_format", "16bit") != "32bit",
-	                         (int)Config::get().num("graphics.texture_scale", 1.f));
+	m_ctx->configureTextures(settingValue(Config::get(), "graphics.texture_format") != "32bit",
+	                         (int)settingNum(Config::get(), "graphics.texture_scale"));
 	{
 		io::FileInputStream in(m_options.levelFile.c_str());
 		hgr::SceneInputStream header(&in);
@@ -154,7 +155,7 @@ void LevelSession::spawnParticles(const std::string& file, hgr::Node* at) {
 }
 
 void LevelSession::pressure(float strength) {
-	if (!Config::get().flag("controls.vibration", true)) return;
+	if (!settingFlag(Config::get(), "controls.vibration")) return;
 	const int ms = (int)std::max(30.f, std::min(250.f, 45.f * strength));
 	m_app.platform->vibrate(0.6f, ms);
 }
@@ -356,9 +357,9 @@ void LevelSession::applyPortMenuResult(const PortMenuResult& r) {
 	}
 	if (hasChangedKey(r.changedKeys, "controls.touch")) m_input.reloadScheme();
 	if (hasChangedKey(r.changedKeys, "graphics.fps_limit"))
-		m_limiter.setLimit((int)Config::get().num("graphics.fps_limit", 30.f));
+		m_limiter.setLimit((int)settingNum(Config::get(), "graphics.fps_limit"));
 	if (hasChangedKey(r.changedKeys, "graphics.water_reflection"))
-		m_water->enabled = Config::get().flag("graphics.water_reflection", false);
+		m_water->enabled = settingFlag(Config::get(), "graphics.water_reflection");
 	if (hasChangedKey(r.changedKeys, "improvements.visible_sections")) Config::get().applyToEnvironment();
 	if (r.recalibrate) m_input.requestRecalibration();
 	if (m_running && m_app.platform->contextLost()) {
@@ -588,7 +589,7 @@ void LevelSession::update(float dt, float realDt) {
 void LevelSession::render(float realDt, bool paused, bool liveBlur) {
 	hgr::Camera* cam = activeCamera();
 	const int w = m_app.width, h = m_app.height;
-	const float scale = std::max(0.5f, std::min(1.f, Config::get().num("graphics.render_scale", 1.f)));
+	const float scale = settingNum(Config::get(), "graphics.render_scale");
 	const int sw = std::max(1, (int)(w * scale)), sh = std::max(1, (int)(h * scale));
 	const bool scaled = scale < 0.99f && m_sceneTarget.begin(sw, sh);
 	const int rw = scaled ? sw : w, rh = scaled ? sh : h;
@@ -621,7 +622,7 @@ void LevelSession::render(float realDt, bool paused, bool liveBlur) {
 		ui.begin(w, h);
 		m_hud.draw(ui, *m_world, m_player.get(), paused, m_results, m_menu.isOpen(), realDt);
 		m_hud.drawLogo(ui, paused, realDt);
-		if (Config::get().flag("graphics.show_fps", false)) {
+		if (settingFlag(Config::get(), "graphics.show_fps")) {
 			// The number only: the original fonts have no "FPS" label.
 			char fps[32];
 			snprintf(fps, sizeof(fps), "%d", (int)(m_fps + 0.5f));
@@ -646,12 +647,7 @@ SessionResult LevelSession::run() {
 		}
 	}
 	m_water.reset(new WaterReflection(m_ctx, m_scene));
-#ifdef Q_OS_SYMBIAN
-	const bool waterDefault = false; // a second scene pass at half size; too slow on Symbian GPUs
-#else
-	const bool waterDefault = true;
-#endif
-	m_water->enabled = Config::get().flag("graphics.water_reflection", waterDefault);
+	m_water->enabled = settingFlag(Config::get(), "graphics.water_reflection"); // off by default: too slow on Symbian GPUs
 	if (m_player.get()) {
 		m_waterQuery.water = m_water.get();
 		m_player->setWaterQuery(&m_waterQuery);
@@ -659,7 +655,7 @@ SessionResult LevelSession::run() {
 	setupCamera();
 	printf("GL: textures total %.1f MB\n", m_ctx->textureBytes / (1024.f * 1024.f));
 	m_app.platform->setScreenSaverInhibited(true);
-	m_limiter.setLimit((int)Config::get().num("graphics.fps_limit", 30.f));
+	m_limiter.setLimit((int)settingNum(Config::get(), "graphics.fps_limit"));
 	unsigned int last = m_app.platform->ticksMs();
 	// Perf: averages over 5 s of drawn frames (update, render, present, limiter sleep).
 	unsigned int perfStart = last, perfFrames = 0, perfUpdate = 0, perfRender = 0, perfPresent = 0, perfSleep = 0;

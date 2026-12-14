@@ -1,50 +1,10 @@
 #include "ConfigModel.h"
 #include "../overlay/Config.h" // relative: the Symbian build finds ka3d's config.h first
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 
 namespace redbound {
-
-namespace {
-
-bool parseDouble(const std::string& text, double& out) {
-	const char* s = text.c_str();
-	while (*s && std::isspace((unsigned char)*s)) ++s;
-	if (!*s) return false;
-	char* end = 0;
-	const double v = std::strtod(s, &end);
-	if (end == s) return false;
-	while (*end && std::isspace((unsigned char)*end)) ++end;
-	if (*end != '\0') return false;
-	if (v != v || v > 1e300 || v < -1e300) return false;
-	out = v;
-	return true;
-}
-
-QString formatNumber(double v) {
-	char buf[64];
-	snprintf(buf, sizeof(buf), "%g", v);
-	return QString::fromLatin1(buf);
-}
-
-bool inChoices(const char* choices, const std::string& value) {
-	if (!choices) return false;
-	const std::string all = choices;
-	size_t start = 0;
-	for (;;) {
-		const size_t bar = all.find('|', start);
-		const std::string item = all.substr(start, bar == std::string::npos ? std::string::npos : bar - start);
-		if (item == value) return true;
-		if (bar == std::string::npos) break;
-		start = bar + 1;
-	}
-	return false;
-}
-
-}
 
 ConfigModel::ConfigModel(Config& config, QObject* parent) : QObject(parent), m_config(config), m_rev(0) {
 	clearChanges();
@@ -59,28 +19,12 @@ const SettingKey* ConfigModel::lookup(const QString& key) const {
 
 double ConfigModel::numberValue(const SettingKey& key) const {
 	double v = 0;
-	if (!parseDouble(m_config.str(key.key, ""), v)) {
-		v = 0;
-		parseDouble(key.def, v);
-	}
-	if (v < key.min) v = key.min;
-	if (v > key.max) v = key.max;
+	parseSettingNumber(settingValue(m_config, key), v);
 	return v;
 }
 
 QString ConfigModel::effectiveValue(const SettingKey& key) const {
-	const std::string raw = m_config.str(key.key, "");
-	switch (key.kind) {
-	case SettingKey::Flag:
-		if (raw == "0" || raw == "1") return QString::fromLatin1(raw.c_str());
-		return QString::fromLatin1(key.def);
-	case SettingKey::Number:
-		return formatNumber(numberValue(key));
-	case SettingKey::Choice:
-		if (inChoices(key.choices, raw)) return QString::fromUtf8(raw.c_str());
-		return QString::fromLatin1(key.def);
-	}
-	return QString();
+	return QString::fromUtf8(settingValue(m_config, key).c_str());
 }
 
 QString ConfigModel::value(const QString& key) const {
@@ -97,10 +41,7 @@ bool ConfigModel::flag(const QString& key) const {
 double ConfigModel::num(const QString& key) const {
 	const SettingKey* setting = lookup(key);
 	if (!setting) return 0;
-	if (setting->kind == SettingKey::Number) return numberValue(*setting);
-	double v = 0;
-	if (!parseDouble(effectiveValue(*setting).toUtf8().constData(), v)) return 0;
-	return v;
+	return numberValue(*setting);
 }
 
 double ConfigModel::minimum(const QString& key) const {
@@ -128,7 +69,7 @@ void ConfigModel::setValue(const QString& key, const QString& v) {
 	const SettingKey* setting = lookup(key);
 	if (!setting || setting->kind != SettingKey::Choice) return;
 	const std::string value = v.toUtf8().constData();
-	if (!inChoices(setting->choices, value)) return;
+	if (!isSettingChoice(*setting, value)) return;
 	const QString before = effectiveValue(*setting);
 	m_config.set(setting->key, value);
 	if (before != effectiveValue(*setting)) bumpChanged();

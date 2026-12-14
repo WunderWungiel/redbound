@@ -9,8 +9,13 @@ setlocal
 set ROOT=%~dp0
 set CONF=release
 set UNSIGNED=
-:: Keep in step with VERSION in redbound.pro.
-set APPVERSION=1.2.0
+:: The version comes from the "VERSION = x.y.z" line of redbound.pro.
+set APPVERSION=
+for /f "tokens=3" %%v in ('findstr /b /c:"VERSION = " "%ROOT%redbound.pro"') do set APPVERSION=%%v
+if not defined APPVERSION (
+    echo No "VERSION = " line in redbound.pro.
+    goto :fail
+)
 :args
 if "%1"=="" goto :argsdone
 if /i "%1"=="release" set CONF=release

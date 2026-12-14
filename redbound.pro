@@ -4,6 +4,9 @@
 TEMPLATE = app
 TARGET = redbound
 VERSION = 1.2.0
+# The one place the version is written: the code (port/Version.h) and
+# build_symbian.bat (the .sis name) read it from here.
+DEFINES += REDBOUND_VERSION=$$VERSION
 QT += opengl declarative
 CONFIG += mobility
 MOBILITY += sensors \
@@ -54,7 +57,6 @@ INCLUDEPATH += $$PWD/app \
     $$PWD/port/platform
 
 HEADERS += \
-    $$PWD/port/menu/SettingKeys.h \
     $$PWD/port/menu/ConfigModel.h \
     $$PWD/port/menu/I18nModel.h \
     $$PWD/port/menu/PortMenuApi.h \
@@ -85,7 +87,6 @@ HEADERS += \
     $$PWD/app/SkyRenderer.h
 
 SOURCES += \
-    $$PWD/port/menu/SettingKeys.cpp \
     $$PWD/port/menu/ConfigModel.cpp \
     $$PWD/port/menu/I18nModel.cpp \
     $$PWD/port/menu/PortMenuApi.cpp \

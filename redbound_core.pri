@@ -21,6 +21,7 @@ HEADERS += \
     $$PWD/port/render/gles2/WaterReflection.h \
     $$PWD/port/ui/Ui.h \
     $$PWD/port/overlay/Config.h \
+    $$PWD/port/menu/SettingKeys.h \
     $$PWD/port/overlay/I18n.h
 
 SOURCES += \
@@ -31,6 +32,7 @@ SOURCES += \
     $$PWD/port/render/gles2/WaterReflection.cpp \
     $$PWD/port/ui/Ui.cpp \
     $$PWD/port/overlay/Config.cpp \
+    $$PWD/port/menu/SettingKeys.cpp \
     $$PWD/port/overlay/I18n.cpp
 
 symbian {

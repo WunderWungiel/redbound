@@ -3,6 +3,7 @@
 // and changedKeys() tracks what differs from the snapshot.
 #include "ConfigModel.h"
 #include "Config.h"
+#include "SettingKeys.h"
 #include <QtCore/QObject>
 #include <QtCore/QString>
 #include <cmath>
@@ -130,7 +131,29 @@ static void unknown_key_is_never_written() {
 	expectNear(model.num("nope.key"), 0, "unknown number reads 0");
 }
 
+static void game_reads_what_the_menu_shows() {
+	printf("-- game_reads_what_the_menu_shows\n");
+	Config config;
+	config.set("controls.camera_sensitivity", "10");
+	config.set("graphics.fps_limit", "45");
+	config.set("controls.touch", "foo");
+	config.set("improvements.visible_sections", "yes");
+	config.set("audio.volume", "0.5");
+	expectNear(settingNum(config, "controls.camera_sensitivity"), 3, "settingNum clamps 10 to 3");
+	expectNear(settingNum(config, "graphics.fps_limit"), 30, "settingNum reads fps_limit 45 as 30");
+	expectNear(settingNum(config, "audio.volume"), 0.5, "settingNum keeps a valid value");
+	expectNear(settingNum(config, "graphics.render_scale"), 1, "settingNum gives the default when unset");
+	expect(settingValue(config, "controls.touch") == "modern", "settingValue reads an unknown choice as the default");
+	expect(settingFlag(config, "improvements.visible_sections"), "settingFlag reads an invalid flag as the default (on)");
+	expect(settingFlag(config, "controls.vibration"), "settingFlag gives the default when unset");
+	expect(settingValue(config, "nope.key").empty() && !settingFlag(config, "nope.key") && settingNum(config, "nope.key") == 0.f,
+	       "an unknown key reads empty, false and 0");
+	ConfigModel model(config);
+	expectNear(model.num("controls.camera_sensitivity"), settingNum(config, "controls.camera_sensitivity"), "the menu and the game agree");
+}
+
 int main() {
+	game_reads_what_the_menu_shows();
 	defaults_come_from_the_table();
 	out_of_range_values_are_clamped();
 	unknown_choice_reads_as_default();

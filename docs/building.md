@@ -61,7 +61,8 @@ build_symbian.bat
   includes those four and adds the rest of `port/` and `third_party/`. `redbound.pro` includes `redbound_core.pri` and
   adds `app/`, `port/platform` and `port/audio`. A new file goes in the `.pri` that matches it, so the tests that
   include that `.pri` get it too.
-- Version: `VERSION` in `redbound.pro` and `APPVERSION` in `build_symbian.bat` must change together. `.sis` limits:
+- Version: only `VERSION` in `redbound.pro`. The code gets it as `REDBOUND_VERSION` (`port/Version.h`), and
+  `build_symbian.bat` reads it for the `.sis` name. `.sis` limits:
   major 0-127, minor 0-99, patch 0-32767, and never lower than an installed version.
 - Symbian identity: UID3 `0xE5B0D3A1`. It also appears in the `redbound_lang` deployment path in `redbound.pro`.
 

@@ -1,14 +1,11 @@
 #include "Log.h"
 #include "../port/launcher/Paths.h"
+#include "../port/Version.h"
 #include <QtCore/QtGlobal>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
 #include <unistd.h>
-
-#ifndef REDBOUND_VERSION
-#define REDBOUND_VERSION "1.2.0"
-#endif
 
 namespace redbound {
 
@@ -49,7 +46,7 @@ std::string Log::init(const std::string& dir) {
 	const time_t now = time(0);
 	char stamp[64];
 	strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", localtime(&now));
-	printf("Redbound %s on %s, Qt %s, started %s\n", REDBOUND_VERSION, platformName(), qVersion(), stamp);
+	printf("Redbound %s on %s, Qt %s, started %s\n", REDBOUND_VERSION_STRING, platformName(), qVersion(), stamp);
 	printf("Log: %s\n", path.c_str());
 	return path;
 }

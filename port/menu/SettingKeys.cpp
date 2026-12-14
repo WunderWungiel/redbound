@@ -1,4 +1,8 @@
 #include "SettingKeys.h"
+#include "../overlay/Config.h" // relative: the Symbian build finds ka3d's config.h first
+#include <cctype>
+#include <cstdio>
+#include <cstdlib>
 
 namespace redbound {
 
@@ -38,6 +42,67 @@ const SettingKey* findSettingKey(const std::string& key) {
 		if (key == keys[i].key) return &keys[i];
 	}
 	return 0;
+}
+
+bool parseSettingNumber(const std::string& text, double& out) {
+	const char* s = text.c_str();
+	while (*s && std::isspace((unsigned char)*s)) ++s;
+	if (!*s) return false;
+	char* end = 0;
+	const double v = std::strtod(s, &end);
+	if (end == s) return false;
+	while (*end && std::isspace((unsigned char)*end)) ++end;
+	if (*end != '\0') return false;
+	if (v != v || v > 1e300 || v < -1e300) return false;
+	out = v;
+	return true;
+}
+
+bool isSettingChoice(const SettingKey& key, const std::string& value) {
+	if (!key.choices) return false;
+	const std::string all = key.choices;
+	size_t start = 0;
+	for (;;) {
+		const size_t bar = all.find('|', start);
+		if (all.substr(start, bar == std::string::npos ? std::string::npos : bar - start) == value) return true;
+		if (bar == std::string::npos) return false;
+		start = bar + 1;
+	}
+}
+
+std::string settingValue(const Config& config, const SettingKey& key) {
+	const std::string raw = config.str(key.key, "");
+	switch (key.kind) {
+	case SettingKey::Flag:
+		return raw == "0" || raw == "1" ? raw : std::string(key.def);
+	case SettingKey::Number: {
+		double v = 0;
+		if (!parseSettingNumber(raw, v) && !parseSettingNumber(key.def, v)) v = 0;
+		if (v < key.min) v = key.min;
+		if (v > key.max) v = key.max;
+		char buf[32];
+		snprintf(buf, sizeof(buf), "%g", v);
+		return buf;
+	}
+	case SettingKey::Choice:
+		return isSettingChoice(key, raw) ? raw : std::string(key.def);
+	}
+	return std::string();
+}
+
+std::string settingValue(const Config& config, const std::string& key) {
+	const SettingKey* setting = findSettingKey(key);
+	return setting ? settingValue(config, *setting) : std::string();
+}
+
+float settingNum(const Config& config, const std::string& key) {
+	double v = 0;
+	return parseSettingNumber(settingValue(config, key), v) ? (float)v : 0.f;
+}
+
+bool settingFlag(const Config& config, const std::string& key) {
+	const SettingKey* setting = findSettingKey(key);
+	return setting && setting->kind == SettingKey::Flag && settingValue(config, *setting) == "1";
 }
 
 }

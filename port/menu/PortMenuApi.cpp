@@ -1,21 +1,18 @@
 #include "PortMenuApi.h"
 #include "../launcher/DebImport.h"
 #include "../launcher/Records.h"
+#include "../Version.h"
 #include <QtCore/QUrl>
 #include <QtGui/QDesktopServices>
 #include <cstdio>
 #include <vector>
-
-#ifndef REDBOUND_VERSION
-#define REDBOUND_VERSION "1.2.0"
-#endif
 
 namespace redbound {
 
 PortMenuApi::PortMenuApi(QObject* parent) : QObject(parent), m_recordsRev(0) {}
 
 QString PortMenuApi::version() const {
-	return QString::fromLatin1(REDBOUND_VERSION);
+	return QString::fromLatin1(REDBOUND_VERSION_STRING);
 }
 
 QString PortMenuApi::dataDir() const {

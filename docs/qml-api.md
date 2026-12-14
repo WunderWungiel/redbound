@@ -84,7 +84,8 @@ view; the host blocks the game loop while the QML is up.
 
 Properties:
 
-- `version` (string, constant) - `REDBOUND_VERSION` (`1.2.0`).
+- `version` (string, constant) - `VERSION` from `redbound.pro` (`1.2.0`), or
+  `dev` in a build without it.
 - `dataDir` (string, constant) - `defaultGameDir()`, the folder holding
   `config.ini`, the log, records and the imported `data/`.
 - `dataOk` (bool, constant) - `gameDataPresent(dataDir)`.

@@ -8,10 +8,12 @@ INCLUDEPATH += ../../port/overlay \
     ../../port/launcher
 HEADERS += ../../port/render/gles2/EffectParser.h \
     ../../port/overlay/Config.h \
+    ../../port/menu/SettingKeys.h \
     ../../port/overlay/I18n.h \
     ../../port/launcher/Paths.h
 SOURCES += test_core_compile.cpp \
     ../../port/render/gles2/EffectParser.cpp \
     ../../port/overlay/Config.cpp \
+    ../../port/menu/SettingKeys.cpp \
     ../../port/overlay/I18n.cpp \
     ../../port/launcher/Paths.cpp

@@ -1,4 +1,5 @@
 #include "Config.h"
+#include "../menu/SettingKeys.h"
 #include "../launcher/Paths.h" // not "Paths.h": the Symbian SDK has stdapis/paths.h
 #include <cstdio>
 #include <cstdlib>
@@ -63,7 +64,7 @@ void Config::applyToEnvironment() const {
 		{ "improvements.visible_sections", "REDBOUND_ORIGINAL_SECTIONS" },
 	};
 	for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); ++i) {
-		setEnvironment(map[i][1], flag(map[i][0], true) ? 0 : "1");
+		setEnvironment(map[i][1], settingFlag(*this, map[i][0]) ? 0 : "1");
 	}
 }
 

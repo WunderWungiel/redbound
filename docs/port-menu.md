@@ -37,8 +37,8 @@ resolution and *Show the whole level* apply when the next level starts.
 ## Configuration file
 
 `config.ini`, in the data folder (`F:/Redbound`, else `E:/Redbound`, else `C:/Data/Redbound`), holds one
-`key=value` per line, with no spaces around `=`. Flags are `1` or `0`. The menu shows a number outside its range as
-the nearest limit, and any other invalid value as the default.
+`key=value` per line, with no spaces around `=`. Flags are `1` or `0`. A number outside its range counts as the
+nearest limit, and any other invalid value as the default, both in the game and in the menu.
 
 | Key | Default | Values | Applies |
 | --- | --- | --- | --- |
@@ -60,7 +60,8 @@ the nearest limit, and any other invalid value as the default.
 | `graphics.show_fps` | `0` | `1` / `0` | every frame |
 | `improvements.visible_sections` | `1` | `1` / `0` | next level start |
 
-The defaults, ranges and choices of the menu come from one table, `port/menu/SettingKeys.cpp`.
+The defaults, ranges and choices come from one table, `port/menu/SettingKeys.cpp`, which the game and the
+menu both read through (`settingValue`, `settingNum`, `settingFlag`).
 
 ## Languages
 

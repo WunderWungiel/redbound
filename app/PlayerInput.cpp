@@ -1,5 +1,6 @@
 #include "PlayerInput.h"
 #include "../port/overlay/Config.h"
+#include "../port/menu/SettingKeys.h"
 #include "../port/platform/Platform.h"
 #include <algorithm>
 #include <cmath>
@@ -36,7 +37,7 @@ PlayerInput::Device::Type PlayerInput::takeDeviceChange() {
 }
 
 std::string PlayerInput::touchScheme() {
-	const std::string scheme = Config::get().str("controls.touch", "modern");
+	const std::string scheme = settingValue(Config::get(), "controls.touch");
 	return scheme == "classic" || scheme == "accelerometer" ? scheme : "modern";
 }
 
@@ -148,11 +149,11 @@ void PlayerInput::readTilt(float dt, const float a[3], float& tiltX, float& tilt
 		m_recalibrate = false;
 	}
 	Config& cfg = Config::get();
-	const float sensitivity = cfg.num("controls.tilt_sensitivity", 1.f) / 0.35f;
+	const float sensitivity = settingNum(cfg, "controls.tilt_sensitivity") / 0.35f;
 	float tx = -wrapAngle(roll - m_neutralRoll) * sensitivity;
 	float ty = -wrapAngle(pitch - m_neutralPitch) * sensitivity;
-	if (cfg.flag("controls.tilt_invert_x", false)) tx = -tx;
-	if (cfg.flag("controls.tilt_invert_y", false)) ty = -ty;
+	if (settingFlag(cfg, "controls.tilt_invert_x")) tx = -tx;
+	if (settingFlag(cfg, "controls.tilt_invert_y")) ty = -ty;
 	tx = clampUnit(tx);
 	ty = clampUnit(ty);
 	if (std::fabs(tx) > 0.14f) tiltX = (tx - (tx > 0.f ? 0.14f : -0.14f)) / 0.86f;
@@ -210,10 +211,10 @@ PlayerCommand PlayerInput::update(float dt, int width, int height, bool controll
 	const float lookX = m_lookPendingX * lookBlend, lookY = m_lookPendingY * lookBlend;
 	m_lookPendingX -= lookX;
 	m_lookPendingY -= lookY;
-	const float lookSensitivity = cfg.num("controls.camera_sensitivity", 1.f);
+	const float lookSensitivity = settingNum(cfg, "controls.camera_sensitivity");
 	const float aspect = height > 0 ? (float)width / (float)height : 1.f;
 	const float lookYaw = (lookX * 3.14159265f * 2.5f + m_holdYawSpeed * dt) * lookSensitivity;
-	const float lookPitch = lookY * 2.4f / std::max(1.f, aspect * 0.5f) * lookSensitivity * (cfg.flag("controls.invert_y", false) ? -1.f : 1.f);
+	const float lookPitch = lookY * 2.4f / std::max(1.f, aspect * 0.5f) * lookSensitivity * (settingFlag(cfg, "controls.invert_y") ? -1.f : 1.f);
 	if (m_flickTime > 0.f) {
 		m_flickTime -= dt;
 		touchX = m_flickX;
@@ -260,7 +261,7 @@ PlayerCommand PlayerInput::update(float dt, int width, int height, bool controll
 	cmd.turn = turn;
 	cmd.jump = jump;
 	cmd.modern = m_modern;
-	cmd.followPath = tilt && cfg.str("controls.tilt_camera", "follow") == "follow";
+	cmd.followPath = tilt && settingValue(cfg, "controls.tilt_camera") == "follow";
 	cmd.autoFollow = scheme == "modern" && m_move.active && now() - m_lastLookTime > 1000;
 	return cmd;
 }
