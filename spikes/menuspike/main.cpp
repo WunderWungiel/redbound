@@ -58,8 +58,29 @@
  *       and the game both have WA_LockLandscapeOrientation: not enough. Task 2 must lock the
  *       orientation for good and verify it on the phone (rotate with the menu open and after
  *       closing it).
+ *       Second run (forcing CAknAppUi::SetOrientationL(landscape) at create/show/close): the
+ *       lock held until a page was pushed; then QML set screen.allowedOrientations 0 (Default)
+ *       and the app UI orientation went to 0, so the menu and the hidden game followed the
+ *       sensor. Cause, in the components' Page.qml: a Page's orientationLock defaults to
+ *       PageOrientation.Automatic, which sets screen.allowedOrientations = Screen.Default each
+ *       time the page activates. After a close that followed rotations, the game drew ~90
+ *       frames in ~35 s.
+ *       Third run (orientationLock: PageOrientation.LockLandscape on every Page): 3 openings
+ *       with pushes and rotations, no resize and no orientation change after start; the user
+ *       saw nothing rotate and the game come back at once. After each close the first frame
+ *       took 121-154 ms (the spike's own readback and 4 MB probe), then 100 frames in 1.75 s
+ *       (60 fps). So the slow return was the rotation, and the fix is the page lock: every
+ *       Page in qml/ sets orientationLock: PageOrientation.LockLandscape. The
+ *       SetOrientationL calls were never needed once the pages lock (the orientation stayed
+ *       2 before each of them); Task 2 doesn't need them.
  *   (7) The 300-frame fps lines are not meaningful here: their windows include the time in
  *       the menu. 55 fps where no menu or rotation fell inside the window.
+ * Second run (orientation): only SeparateWindowGameHidden. CAknAppUi::SetOrientationL(landscape)
+ * is called after making the view, after showing it and after closing it, the app UI orientation
+ * is logged whenever it changes (polled in the game loop and every 100 ms in the menu), with
+ * every GL resize, and QML logs screen.currentOrientation/allowedOrientations changes.
+ * Third run: every Page has orientationLock: PageOrientation.LockLandscape, and the first 5 s
+ * after a close log every frame over 40 ms (draw and swap time) and the frame count.
  * Choice for Task 2: ShowMode SeparateWindowGameHidden (the first combination that kept the
  * context and textures and showed in under 1 s the second time; nothing composites the GL
  * window under the view), graphicsSystem "openvg" (the default: raster was no faster, so
@@ -86,6 +107,8 @@
 #include <avkon.hrh>
 #include <eikon.hrh>
 #include <w32std.h>
+#include <aknappui.h>
+#include <eikenv.h>
 #endif
 
 #include <stdio.h>
@@ -135,6 +158,46 @@ static void openLog()
             return;
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Orientation (second run): who drops the landscape lock, and does forcing it back hold?
+// CAknAppUiBase::TAppUiOrientation: 0 unspecified, 1 portrait, 2 landscape, 3 automatic.
+
+static int appUiOrientation()
+{
+#ifdef Q_OS_SYMBIAN
+    CEikonEnv* env = CEikonEnv::Static();
+    CAknAppUi* appUi = env ? static_cast<CAknAppUi*>(env->AppUi()) : 0;
+    return appUi ? (int)appUi->Orientation() : -1;
+#else
+    return 2;
+#endif
+}
+
+static int g_lastOrientation = -2;
+
+// Logs the app UI orientation when it differs from the last one seen.
+static void checkOrientation(const char* where)
+{
+    const int o = appUiOrientation();
+    if (o != g_lastOrientation) {
+        qDebug("Spike: app UI orientation %d (was %d), seen %s", o, g_lastOrientation, where);
+        g_lastOrientation = o;
+    }
+}
+
+static void forceLandscape(const char* why)
+{
+    checkOrientation(why);
+#ifdef Q_OS_SYMBIAN
+    CEikonEnv* env = CEikonEnv::Static();
+    CAknAppUi* appUi = env ? static_cast<CAknAppUi*>(env->AppUi()) : 0;
+    if (!appUi) return;
+    TRAPD(err, appUi->SetOrientationL(CAknAppUiBase::EAppUiOrientationLandscape));
+    qDebug("Spike: forced landscape %s, error %d, orientation now %d", why, (int)err, appUiOrientation());
+    g_lastOrientation = appUiOrientation();
+#endif
 }
 
 static const char* eventName(QEvent::Type t)
@@ -368,7 +431,10 @@ protected:
         }
         m_glReady = true;
     }
-    void resizeGL(int w, int h) { qDebug("Spike: GL widget resized %dx%d", w, h); }
+    void resizeGL(int w, int h)
+    {
+        qDebug("Spike: GL widget resized %dx%d, app UI orientation %d", w, h, appUiOrientation());
+    }
     void paintGL() {}
 
     bool event(QEvent* e)
@@ -561,7 +627,8 @@ struct Menu {
 
 static void openMenu(SpikeApplication& app, SpikeGL& game, Menu& menu)
 {
-    const ShowMode mode = (menu.openings % 2 == 0) ? SeparateWindowGameHidden : SeparateWindowGameShown;
+    // Second run: Task 0 chose SeparateWindowGameHidden.
+    const ShowMode mode = SeparateWindowGameHidden;
     ++menu.openings;
     qDebug("Spike: opening %d, mode %s", menu.openings, modeName(mode));
     game.logContext("before opening");
@@ -586,6 +653,7 @@ static void openMenu(SpikeApplication& app, SpikeGL& game, Menu& menu)
         for (int i = 0; i < errors.size(); ++i) qDebug("Spike: QML error %s", errors.at(i).toString().toUtf8().constData());
         app.setWindows(&game, menu.view);
         qDebug("Spike: view created and QML loaded in %lld ms", (long long)t.elapsed());
+        forceLandscape("after creating the view");
     } else if (menu.view->rootObject()) {
         QMetaObject::invokeMethod(menu.view->rootObject(), "reset");
     }
@@ -601,7 +669,10 @@ static void openMenu(SpikeApplication& app, SpikeGL& game, Menu& menu)
         QEventLoop* loop;
         bool eventFilter(QObject*, QEvent* e)
         {
-            if (e->type() == QEvent::Timer && game->quitRequested()) loop->quit();
+            if (e->type() == QEvent::Timer) {
+                checkOrientation("while the menu is open");
+                if (game->quitRequested()) loop->quit();
+            }
             return false;
         }
     } quitWatcher;
@@ -613,6 +684,7 @@ static void openMenu(SpikeApplication& app, SpikeGL& game, Menu& menu)
     menu.watcher->armPaint();
     menu.view->showFullScreen();
     menu.view->activateWindow();
+    forceLandscape("after showing the view");
     if (!game.quitRequested()) loop.exec();
     if (!menu.watcher->painted()) qDebug("Spike: view never painted (%lld ms)", (long long)menu.watcher->sinceShow());
 
@@ -623,6 +695,7 @@ static void openMenu(SpikeApplication& app, SpikeGL& game, Menu& menu)
     game.activateWindow();
     qDebug("Spike: menu closed after %lld ms open, game shown again in %lld ms", (long long)total.elapsed(),
            (long long)t.elapsed());
+    forceLandscape("after closing the view");
     game.logContext("right after closing");
 }
 
@@ -653,6 +726,7 @@ int main(int argc, char** argv)
     qDebug("Spike: game window %dx%d", game.width(), game.height());
     game.uploadTextures();
     game.logContext("after upload");
+    checkOrientation("at start");
 
     Menu menu;
     int frame = 0;
@@ -660,6 +734,10 @@ int main(int argc, char** argv)
     QElapsedTimer fps;
     fps.start();
     int fpsFrames = 0;
+    // Frame timing for the first 5 s after a close (second run: the game took long to come back).
+    QElapsedTimer sinceClose;
+    int framesSinceClose = -1;
+    int skippedInactive = 0;
     while (!game.quitRequested()) {
         if (!game.isActiveWindow() || !game.isVisible()) {
             QTimer wake;
@@ -668,13 +746,21 @@ int main(int argc, char** argv)
             app.processEvents(QEventLoop::WaitForMoreEvents);
         }
         app.processEvents();
+        checkOrientation("in the game");
         if (game.quitRequested()) break;
         if (game.takeOpenRequest()) {
             openMenu(app, game, menu);
             checkNextFrame = true;
+            sinceClose.restart();
+            framesSinceClose = 0;
             continue;
         }
-        if (!game.isActiveWindow() || !game.isVisible()) continue;
+        if (!game.isActiveWindow() || !game.isVisible()) {
+            ++skippedInactive;
+            continue;
+        }
+        QElapsedTimer frameTime;
+        frameTime.start();
         game.drawFrame(frame++);
         if (checkNextFrame) {
             checkNextFrame = false;
@@ -683,7 +769,23 @@ int main(int argc, char** argv)
             game.probeExtraMemory();
             game.logContext("after the first frame");
         }
+        const qint64 drawMs = frameTime.elapsed();
         game.swapBuffers();
+        const qint64 frameMs = frameTime.elapsed();
+        if (framesSinceClose >= 0) {
+            ++framesSinceClose;
+            if (frameMs > 40) {
+                qDebug("Spike: frame %d after closing (%lld ms after): draw %lld ms, swap %lld ms, %d loops skipped while inactive",
+                       framesSinceClose, (long long)sinceClose.elapsed(), (long long)drawMs,
+                       (long long)(frameMs - drawMs), skippedInactive);
+            }
+            if (sinceClose.elapsed() > 5000) {
+                qDebug("Spike: %d frames in the 5 s after closing, %d loops skipped while inactive", framesSinceClose,
+                       skippedInactive);
+                framesSinceClose = -1;
+            }
+        }
+        skippedInactive = 0;
 #ifdef Q_OS_SYMBIAN
         const EGLint swapError = eglGetError();
         if (swapError != EGL_SUCCESS) qDebug("Spike: swap EGL error 0x%x", (unsigned)swapError);

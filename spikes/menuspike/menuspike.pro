@@ -18,7 +18,9 @@ symbian {
     LIBS += -llibGLESv2 \
         -llibEGL \
         -lcone \
-        -lws32
+        -lws32 \
+        -lavkon \
+        -leikcore
 }
 
 SOURCES += main.cpp

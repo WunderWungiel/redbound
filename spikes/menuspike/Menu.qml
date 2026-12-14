@@ -29,11 +29,20 @@ PageStackWindow {
     }
 
     Connections {
+        target: screen
+        onCurrentOrientationChanged: console.log("Spike: QML screen.currentOrientation " + screen.currentOrientation)
+        onAllowedOrientationsChanged: console.log("Spike: QML screen.allowedOrientations " + screen.allowedOrientations)
+    }
+
+    Connections {
         target: window.pageStack
         onDepthChanged: console.log("Spike: QML page depth " + window.pageStack.depth)
     }
 
+    // Every page locks landscape: a Page's default orientationLock (Automatic) sets
+    // screen.allowedOrientations = Screen.Default when it activates (Page.qml).
     initialPage: Page {
+        orientationLock: PageOrientation.LockLandscape
         tools: ToolBarLayout {
             ToolButton { iconSource: "toolbar-back"; onClicked: window.back() }
         }
@@ -57,6 +66,7 @@ PageStackWindow {
 
         Page {
             property string title
+            orientationLock: PageOrientation.LockLandscape
 
             tools: ToolBarLayout {
                 ToolButton { iconSource: "toolbar-back"; onClicked: window.back() }
