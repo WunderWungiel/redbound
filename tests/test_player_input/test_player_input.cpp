@@ -92,7 +92,7 @@ static void tilt_right_moves_right() {
 	PlayerInput in;
 	fake::setTilt(0.f, 0.f, 9.8f);  // neutral: flat
 	in.update(DT, W, H, true);
-	// Task 0 FINDINGS: right side down gives y > 0 in Platform::readTilt's axes.
+	// Measured on the 808: right side down gives y > 0 in Platform::readTilt's axes.
 	fake::setTilt(0.f, 2.0f, 9.6f);
 	PlayerCommand cmd;
 	for (int i = 0; i < 20; ++i) {

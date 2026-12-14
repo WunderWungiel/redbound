@@ -53,7 +53,7 @@ static bool useImportedData(LaunchOptions& options) {
 	return true;
 }
 
-// Task 0 FINDINGS: the first RESIZE can be portrait and is followed by the
+// On the 808 the first RESIZE can be portrait and is followed by the
 // landscape one once WA_LockLandscapeOrientation applies. Wait for w > h, or
 // take what there is after 3 s.
 static bool waitForSurface(AppContext& app) {

@@ -1,4 +1,4 @@
-// QML load check for the port menu (plan 2026-12-14, Task 2).
+// QML load check for the port menu and the import screen.
 // Run with the Qt Simulator's Qt 4.7.4 (check_qml.bat): it has the
 // com.nokia.symbian 1.1 QML components. Loads every .qml in qml.qrc, creates
 // PortMenu.qml in a hidden QDeclarativeView and pushes each section page. Fails
@@ -174,7 +174,7 @@ static void checkOrientationLock(const QString& relative, const QString& text) {
 }
 
 static void checkI18nKeys(const QString& relative, const QString& text, const QSet<QString>& englishKeys) {
-	const QRegExp keyRe("i18n\\.tf?\\(\"([a-z_.]+)\"");
+	const QRegExp keyRe("i18n\\.tf?\\(\"([a-z0-9_.]+)\"");
 	int pos = 0;
 	while ((pos = keyRe.indexIn(text, pos)) != -1) {
 		const QString key = keyRe.cap(1);

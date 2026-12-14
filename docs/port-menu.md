@@ -72,7 +72,7 @@ change in the menu applies at once.
 
 To add a language:
 
-1. Copy `en.lang` to `<code>.lang` and translate the texts, keeping the keys and any `%s`, `%d` or `{name}`
+1. Copy `en.lang` to `<code>.lang` and translate the texts, keeping the keys and any `%s` or `{name}`
    placeholders.
 2. Set `language.name` to the language's own name.
 3. Add the code to `assets/lang/languages`, and both files to `redbound_lang.sources` in `redbound.pro`.

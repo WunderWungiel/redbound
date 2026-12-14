@@ -117,7 +117,7 @@ void GameWidget::sendToBackground() {
 	printf("Window: sending the app to the background\n");
 #ifdef Q_OS_SYMBIAN
 	// QWidget::showMinimized() brought up the applications menu but left the
-	// game in front as far as Qt knew (Task 5 device run on the 808).
+	// game in front as far as Qt knew (seen on the 808).
 	CCoeEnv* env = CCoeEnv::Static();
 	if (env) {
 		TApaTask task(env->WsSession());

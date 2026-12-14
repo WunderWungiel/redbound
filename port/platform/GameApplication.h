@@ -7,7 +7,7 @@ class GameWidget;
 
 // The QApplication, with a Symbian event filter that turns what Avkon tells
 // the app into GameWidget calls: the End key and exit commands become QUIT
-// (Task 0 FINDINGS: no QEvent::Close arrives, and Qt's own answer, exit(),
+// (on the 808 no QEvent::Close arrives, and Qt's own answer, exit(),
 // does nothing without exec()), foreground and visibility changes pause the
 // game. Without a widget (the import page) Qt's default handling runs.
 class GameApplication : public QApplication {

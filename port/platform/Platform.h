@@ -22,7 +22,7 @@ public:
 	int height() const;
 	bool isActive() const;
 	void setTiltEnabled(bool on);
-	// Accelerometer in m/s^2, in 1.2.0's unflipped landscape axis convention (Task 0 FINDINGS).
+	// Accelerometer in m/s^2, in 1.2.0's unflipped landscape axis convention (measured on the 808).
 	bool readTilt(float g[3]) const;
 	void vibrate(float strength, int ms);
 	void setScreenSaverInhibited(bool on);

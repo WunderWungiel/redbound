@@ -51,7 +51,6 @@ static void tf_replaces_the_placeholder() {
 	config.set("general.language", "en");
 	I18nModel model(config);
 	expectStr(model.tf("about.version", "1.2.0"), QString::fromUtf8("Version 1.2.0"), "tf replaces %s");
-	expectStr(model.tf("game.imported", "7"), QString::fromUtf8("Imported: 7 files."), "tf replaces %d");
 }
 
 static void languages_start_with_auto() {

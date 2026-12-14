@@ -32,9 +32,8 @@ qmake project, `redbound.pro`, put together from `.pri` files (see `building.md`
 `app/main.cpp` creates the `GameApplication` (a `QApplication` that also filters Symbian window server events),
 opens the log, loads `config.ini` and the language. Without imported data it shows the import screen
 (`PortMenuHost::execImport`), whose import runs in a `QThread` (`ImportWorker`) and reports progress through
-`DebImportProgress`. Then it creates
-the `GameWidget`, shows it full screen in landscape, waits for the landscape surface and runs one `LevelSession`
-per level. A session ends by quitting, by requesting another level (`--play level02.hgr`, `--menu level01.hgr`), by
+`DebImportProgress`. Then it creates the `GameWidget`, shows it full screen in landscape, waits for the
+landscape surface and runs one `LevelSession` per level. A session ends by quitting, by requesting another level (`--play level02.hgr`, `--menu level01.hgr`), by
 asking for a reload after the GL context was lost, or by asking to import another `.deb`; the next session runs in
 the same process with the same widget.
 

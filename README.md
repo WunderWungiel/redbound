@@ -71,7 +71,7 @@ refuses the installation for that reason, install the components from the Qt SDK
 | :--- | :--- |
 | **Symbian** Anna and Belle (Qt 4.7.4 or newer, QtMobility 1.2) | Supported |
 | **Symbian^3** with the Qt 4.7.4 and QtMobility 1.2 runtime installed | Should work, untested |
-| **MeeGo Harmattan** (Nokia N9, N950) | Planned |
+| **MeeGo Harmattan** (Nokia N9, N950) | Planned ([notes](docs/harmattan.md)) |
 
 The Linux, Windows and Android versions (1.2.0, SDL2) are on the `master` branch; this branch is the Symbian port.
 
@@ -195,6 +195,7 @@ produces `redbound-1.2.0-symbian-unsigned.sis`.
 | [`docs/gameplay.md`](docs/gameplay.md) | Ball physics, camera, level 1 and the level 2 rail mode |
 | [`docs/level-format.md`](docs/level-format.md) | The `.hgr` levels, user properties, triggers and their 88 actions |
 | [`docs/rendering.md`](docs/rendering.md) | OpenGL ES 2 renderer, effects, lightmaps, water, sky, KA3D patch |
+| [`docs/harmattan.md`](docs/harmattan.md) | Notes for the planned MeeGo Harmattan version |
 
 ---
 

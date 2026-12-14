@@ -52,7 +52,8 @@ unsigned int Platform::ticksMs() const { return (unsigned int)m->clock.elapsed()
 void Platform::pollEvents(std::vector<InputEvent>& out) {
 	if (m->widget && !m->widget->active()) {
 		// In the background: sleep in the event loop until an event comes,
-		// or 100 ms at most. Not QEventLoop::exec(): Task 0 FINDINGS.
+		// or 100 ms at most. Not QEventLoop::exec(): after the End key Qt calls
+		// exit(), and on the 808 every later exec() then returned -1 at once.
 		const qint64 start = m->clock.elapsed();
 		QTimer wake;
 		wake.setSingleShot(true);
@@ -113,7 +114,7 @@ bool Platform::readTilt(float g[3]) const {
 	if (!m->accelerometer || !m->accelerometer->isActive()) return false;
 	QAccelerometerReading* r = m->accelerometer->reading();
 	if (!r) return false;
-	// Task 0 FINDINGS: the natural (portrait) axes in our locked landscape are
+	// Measured on the 808: the natural (portrait) axes in our locked landscape are
 	// already the unflipped landscape convention 1.2.0's tilt maths expects.
 	g[0] = (float)r->x();
 	g[1] = (float)r->y();

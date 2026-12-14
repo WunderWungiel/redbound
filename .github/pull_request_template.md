@@ -9,7 +9,7 @@ Platforms and devices where it was built and played, and what was checked.
 ## Checklist
 
 - [ ] Targets `develop`, not `master`.
-- [ ] Builds without warnings and `ctest` passes.
+- [ ] Builds without warnings; `build_tests.bat`, `check_qml.bat` and `build_symbian.bat` end with OK.
 - [ ] No data from the original game (`.deb`, `.hgr`, `.pvr`, sounds, music) is included.
 - [ ] Code and documentation are in English; no comments in the code.
 - [ ] If AI tools were used, this is stated above and every line was reviewed and tested.

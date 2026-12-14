@@ -1,5 +1,5 @@
 @echo off
-:: QML load check (plan 2026-12-14, Task 2): builds tests\qml_check with the
+:: QML load check: builds tests\qml_check with the
 :: Qt Simulator's Qt 4.7.4 MinGW (it ships com.nokia.symbian 1.1) in
 :: build-qml\ and runs it. Prints "=== QML OK ===" or "=== QML FAILED ===".
 :: Run from cmd or PowerShell, not Git Bash.

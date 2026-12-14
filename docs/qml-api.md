@@ -5,7 +5,7 @@ The port menu is Qt Quick 1.1 with Qt Quick Components for Symbian 1.1
 compiled into the binary through `qml.qrc`. `PortMenuHost` owns one
 `QDeclarativeView` and exposes three C++ objects to it as context properties:
 `config`, `i18n` and `portMenu`. While the import screen is up it also exposes
-`importer` (`ImportModel`). Harmattan (Phase 3) adds another QML tree against
+`importer` (`ImportModel`). Harmattan ([`harmattan.md`](harmattan.md)) will add another QML tree against
 the same contract.
 
 Rules for QML in `qml/`:

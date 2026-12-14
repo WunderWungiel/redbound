@@ -101,7 +101,7 @@ bool Audio::init(const std::string& dataRoot) {
 	                 SLOT(musicStatus(QMediaPlayer::MediaStatus)));
 	QObject::connect(m_device->player, SIGNAL(error(QMediaPlayer::Error)), m_device->watcher,
 	                 SLOT(musicError(QMediaPlayer::Error)));
-	// 250 ms: granted as is on the 808 (Task 0).
+	// 250 ms: granted as is on the 808.
 	m_device->effects = new AudioThread(this, fmt, RATE * 4 / 4);
 	m_open = m_device->effects->startOutput();
 	if (!m_open) printf("Audio: no effects output; the game continues without sound effects\n");

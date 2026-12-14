@@ -1,5 +1,5 @@
 // Foreground combines the signals Symbian gives about the game window being
-// in front. Task 0 FINDINGS and the Task 5 device run: Qt's WindowActivate /
+// in front. Device runs on the 808: Qt's WindowActivate /
 // WindowDeactivate alone are not enough (the task switcher button left the
 // game "active"; after some returns the window was active but not on screen).
 #include "Foreground.h"

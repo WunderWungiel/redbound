@@ -1,4 +1,4 @@
-# QML load check for the port menu (plan 2026-12-14, Task 2). Built with the
+# QML load check for the port menu and the import screen. Built with the
 # Qt Simulator's Qt 4.7.4 MinGW, which ships com.nokia.symbian 1.1.
 # Loads every QML file in qml.qrc, pushes every section page, and checks the
 # static rules: every Page locks landscape, every i18n key is in en.lang.

@@ -2,7 +2,7 @@
 // The section list opens one page per section; the toolbar back button pops a
 // page, or closes the menu (Continue) on the section list. Every Page locks
 // landscape: a Page's default orientationLock would unlock rotation for the
-// whole app, the game included (Task 0 FINDINGS 6).
+// whole app, the game included.
 import QtQuick 1.1
 import com.nokia.symbian 1.1
 

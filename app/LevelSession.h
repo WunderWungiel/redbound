@@ -35,7 +35,7 @@ struct SessionResult {
 	bool quit;
 	// The GL context was lost: run the same level again from the start.
 	bool reload;
-	// Show the import screen and start again at the attract menu (Task 6).
+	// Show the import screen and start again at the attract menu.
 	bool reimport;
 	std::vector<std::string> next;
 };

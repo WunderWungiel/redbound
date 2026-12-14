@@ -137,7 +137,7 @@ void PlayerInput::readTilt(float dt, const float a[3], float& tiltX, float& tilt
 	if (length < 5.f) return;
 	float n[3];
 	for (int c = 0; c < 3; ++c) n[c] = m_gravity[c] / length;
-	// Platform::readTilt gives the unflipped landscape axes 1.2.0's maths expects (Task 0 FINDINGS): sign +1.
+	// Platform::readTilt gives the unflipped landscape axes 1.2.0's maths expects (checked on the 808): sign +1.
 	const float sign = 1.f;
 	const float roll = atan2f(-sign * n[1], n[2]);
 	const float pitch = atan2f(sign * n[0], n[2]);

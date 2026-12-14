@@ -14,7 +14,7 @@ public:
 	void setAknForeground(bool on);
 	void setVisible(bool on);
 	// The task switcher button sent the app back. Qt may not report it
-	// (Task 5 device run), so it counts as away until any signal returns
+	// (seen on the 808), so it counts as away until any signal returns
 	// or a touch or key reaches the window.
 	void sentToBackground() { m_sentBack = true; }
 	void inputReceived() { m_sentBack = false; }
